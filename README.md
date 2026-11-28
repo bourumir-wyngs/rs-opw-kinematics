@@ -1000,8 +1000,11 @@ cargo build --examples --no-default-features
 The reference dataset (`cases.yaml`) contains 2,048 cases: 1,024 each for
 KUKA KR 6 R700 sixx and ABB IRB 2400/10. It was generated using the independent
 C++ implementation [Jmeyer1292/opw_kinematics](https://github.com/Jmeyer1292/opw_kinematics).
-Tests compare forward poses and check all 15,406 stored solution rows against
-both inverse APIs. Ordinary branches must match all six joints. At wrist poles,
+For each case, tests use both the stored target and the pose computed by
+`forward` from the original joints. They compare `ik(&pose, None)` with
+`inverse` and `ik(&pose, Some(&previous))` with `inverse_continuing`,
+checking all 15,406 stored solution rows and the status of every ordered slot.
+Ordinary branches must match all six joints. At wrist poles,
 tests require every stored arm/J5 family and validate the returned full pose:
 some reference rows contain invalid J4/J6 splits, so those splits cannot serve
 as expected wrist angles. Additional tests cover workspace boundaries, free arm

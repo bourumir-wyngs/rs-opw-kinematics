@@ -1,3 +1,4 @@
+use super::ik_parity::assert_regular_parity;
 use crate::constraints::{BY_PREV, Constraints};
 use crate::ik_result::GeometryStatus;
 use crate::kinematic_traits::{J1, J4, J6, Kinematics};
@@ -40,7 +41,7 @@ fn inverse_selects_the_nearest_legal_turn_for_each_absolute_joint() {
         assert!(pose.angular_distance(target) < 1e-8);
         assert!(pose.translation.distance(target.translation) < 1e-8);
 
-        let slots = robot.ik(&target, reference);
+        let slots = assert_regular_parity(&robot, &target, reference, &[J1, J6]);
         let mut usable = slots.iter().filter(|s| {
             s.meta.geometry == GeometryStatus::Verified && s.meta.limits.violated().is_empty()
         });

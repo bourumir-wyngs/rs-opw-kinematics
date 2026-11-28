@@ -1,10 +1,14 @@
 #[cfg(test)]
 mod tests {
-    use crate::kinematic_traits::{Joints, Kinematics, Solutions};
+    use crate::ik_result::{
+        Branch, Elbow, GeometryStatus, IKResults, Shoulder, Singularity, Wrist,
+    };
+    use crate::kinematic_traits::{Joints, Kinematics};
     use crate::kinematics_impl::OPWKinematics;
     use crate::parameters::opw_kinematics::Parameters;
+    use crate::pose::Pose;
     use crate::tests::test_utils;
-    use glam::DQuat;
+    use glam::{DQuat, DVec3};
     use std::f64::consts::PI;
 
     // Stored solutions have six decimal places in degrees. One decimal unit
@@ -14,13 +18,23 @@ mod tests {
     // 179.999999 degrees, so pole classification and J5 matching need two units.
     const FIXTURE_POLE_TOLERANCE: f64 = 2.0 * FIXTURE_JOINT_TOLERANCE;
 
+    fn fixture_wrist_pole(joints: &Joints, parameters: &Parameters) -> Option<Singularity> {
+        let q5 = joints[4] * parameters.sign_corrections[4] as f64 - parameters.offsets[4];
+        if q5.sin().abs() > FIXTURE_POLE_TOLERANCE {
+            None
+        } else if q5.cos() >= 0.0 {
+            Some(Singularity::WristZero)
+        } else {
+            Some(Singularity::WristPi)
+        }
+    }
+
     fn found_fixture_branch(
-        solutions: &Solutions,
+        solutions: &[Joints],
         expected: &Joints,
         parameters: &Parameters,
     ) -> bool {
-        let q5 = expected[4] * parameters.sign_corrections[4] as f64 - parameters.offsets[4];
-        if q5.sin().abs() > FIXTURE_POLE_TOLERANCE {
+        if fixture_wrist_pole(expected, parameters).is_none() {
             return test_utils::found_joints_approx_equal(
                 solutions,
                 expected,
@@ -47,12 +61,112 @@ mod tests {
         })
     }
 
-    fn assert_fixture_branches(
-        kinematics: &OPWKinematics,
+    /// Returns the shoulder and elbow roots for reference `joints` in radians,
+    /// given the wrist `center` in base coordinates and the robot's `parameters`.
+    /// The C++ fixture omits missing rows, so its row number need not be a slot index.
+    fn fixture_arm(joints: &Joints, center: DVec3, parameters: &Parameters) -> (Shoulder, Elbow) {
+        let model =
+            |i: usize| joints[i] * parameters.sign_corrections[i] as f64 - parameters.offsets[i];
+        let (sin, cos) = model(0).sin_cos();
+        let shoulder = if center.x * cos + center.y * sin >= 0.0 {
+            Shoulder::First
+        } else {
+            Shoulder::Second
+        };
+        let elbow = if (model(2) + parameters.a2.atan2(parameters.c3)).sin() >= 0.0 {
+            Elbow::Positive
+        } else {
+            Elbow::Negative
+        };
+        (shoulder, elbow)
+    }
+
+    /// Checks the fixed slots in `ordered` against a C++ fixture `case` in the
+    /// given robot's `parameters` and returns the verified joint configurations.
+    fn checked_fixture_slots(
         parameters: &Parameters,
         case: &test_utils::Case,
-        solutions: &Solutions,
-    ) {
+        ordered: &IKResults,
+    ) -> Vec<Joints> {
+        let pose = case.pose.as_pose();
+        let center = pose.translation - pose.rotation * DVec3::Z * parameters.c4;
+        let input = case.joints_in_radians();
+        let (shoulder, elbow) = fixture_arm(&input, center, parameters);
+        // A real arm root admits both wrist choices, including at a pole. The
+        // input supplies a pole family omitted from the stored rows in case 1787.
+        let mut real_arms = [false; 4];
+        real_arms[Branch::new(shoulder, elbow, Wrist::Principal).index()] = true;
+        for (row, angles) in case.solutions.iter().enumerate() {
+            let expected = angles.map(f64::to_radians);
+            let (shoulder, elbow) = fixture_arm(&expected, center, parameters);
+            real_arms[Branch::new(shoulder, elbow, Wrist::Principal).index()] = true;
+            // Even at a wrist pole the C++ rows retain principal-then-flipped order.
+            let wrist = if row < case.solutions.len() / 2 {
+                Wrist::Principal
+            } else {
+                Wrist::Flipped
+            };
+            let branch = Branch::new(shoulder, elbow, wrist);
+            let slot = &ordered[branch.index()];
+            if let Some(pole) = fixture_wrist_pole(&expected, parameters) {
+                assert!(
+                    slot.meta.singularities.contains(pole),
+                    "case {} missing {pole:?} in {branch:?}",
+                    case.id
+                );
+            }
+            assert!(
+                found_fixture_branch(std::slice::from_ref(&slot.joints), &expected, parameters),
+                "Wrong joints in {branch:?} for case {} on {}: expected {angles:?} degrees, got {:?}",
+                case.id,
+                case.parameters,
+                slot.joints.map(f64::to_degrees)
+            );
+        }
+        let mut verified = Vec::new();
+        for (index, slot) in ordered.iter().enumerate() {
+            let case_id = case.id;
+            assert_eq!(
+                slot.meta.branch.index(),
+                index,
+                "case {case_id} slot {index}"
+            );
+            if real_arms[index % 4] {
+                assert_eq!(
+                    slot.meta.geometry,
+                    GeometryStatus::Verified,
+                    "case {case_id} slot {index}"
+                );
+                assert!(
+                    slot.meta.limits.violated().is_empty(),
+                    "case {case_id} slot {index}"
+                );
+                verified.push(slot.joints);
+            } else {
+                assert_eq!(
+                    slot.meta.geometry,
+                    GeometryStatus::NoRealRoot,
+                    "case {case_id} slot {index}"
+                );
+                assert!(
+                    slot.joints.iter().all(|angle| angle.is_nan()),
+                    "case {case_id} slot {index}"
+                );
+            }
+        }
+        verified
+    }
+
+    /// Checks legacy `solutions` and `ordered` slots against each other and
+    /// against the stored `case`, forwarding both sets with `kinematics` to `pose`.
+    /// Returns the verified ordered joints for additional checks on the reference.
+    fn assert_fixture_branches(
+        kinematics: &OPWKinematics,
+        pose: &Pose,
+        case: &test_utils::Case,
+        solutions: &[Joints],
+        ordered: &IKResults,
+    ) -> Vec<Joints> {
         assert!(
             !case.solutions.is_empty(),
             "No stored branches for case {}",
@@ -64,21 +178,31 @@ mod tests {
             case.id,
             case.parameters
         );
-        let pose = case.pose.as_pose();
-        for solution in solutions {
+        let parameters = &kinematics.parameters;
+        let ordered_joints = checked_fixture_slots(parameters, case, ordered);
+        for solution in solutions.iter().chain(&ordered_joints) {
             assert!(
                 solution.iter().all(|joint| joint.is_finite())
-                    && test_utils::are_poses_close(
-                        &kinematics.forward(solution),
-                        &pose,
-                        1e-6,
-                        1e-6,
-                    ),
+                    && test_utils::are_poses_close(&kinematics.forward(solution), pose, 1e-6, 1e-6),
                 "Invalid inverse solution for case {} on {}: {:?}",
                 case.id,
                 case.parameters,
                 solution
             );
+        }
+        for (source, other) in [
+            (solutions, ordered_joints.as_slice()),
+            (ordered_joints.as_slice(), solutions),
+        ] {
+            for joints in source {
+                assert!(
+                    found_fixture_branch(other, joints, parameters),
+                    "Legacy and ordered IK disagree for case {} on {}: {:?} degrees",
+                    case.id,
+                    case.parameters,
+                    joints.map(f64::to_degrees)
+                );
+            }
         }
         for (branch, expected) in case.solutions.iter().enumerate() {
             assert!(
@@ -95,6 +219,7 @@ mod tests {
             case.id,
             case.parameters
         );
+        ordered_joints
     }
 
     #[test]
@@ -224,9 +349,12 @@ mod tests {
             });
             let kinematics = OPWKinematics::new(*parameters);
 
-            let pose = case.pose.as_pose();
-            let solutions = kinematics.inverse(&pose);
-            assert_fixture_branches(&kinematics, parameters, case, &solutions);
+            let joints = case.joints_in_radians();
+            for pose in [case.pose.as_pose(), kinematics.forward(&joints)] {
+                let solutions = kinematics.inverse(&pose);
+                let ordered = kinematics.ik(&pose, None);
+                assert_fixture_branches(&kinematics, &pose, case, &solutions, &ordered);
+            }
         }
     }
 
@@ -247,44 +375,28 @@ mod tests {
                 )
             });
             let kinematics = OPWKinematics::new(*parameters);
-            let solutions =
-                kinematics.inverse_continuing(&case.pose.as_pose(), &case.joints_in_radians());
-            assert_fixture_branches(&kinematics, parameters, case, &solutions);
-            let found_matching = test_utils::found_joints_approx_equal(
-                &solutions,
-                &case.joints_in_radians(),
-                0.001_f64.to_radians(),
-            );
-            if !matches!(found_matching, Some(0)) {
-                println!(
-                    "**** No valid solution: {:?} for case {} on {} ****",
-                    found_matching, case.id, case.parameters
+            let reference = case.joints_in_radians();
+            for pose in [case.pose.as_pose(), kinematics.forward(&reference)] {
+                let solutions = kinematics.inverse_continuing(&pose, &reference);
+                let ordered = kinematics.ik(&pose, Some(&reference));
+                let verified =
+                    assert_fixture_branches(&kinematics, &pose, case, &solutions, &ordered);
+                let seed_tolerance = 0.001_f64.to_radians();
+                assert!(
+                    test_utils::found_joints_approx_equal(&verified, &reference, seed_tolerance)
+                        .is_some(),
+                    "Seeded ordered IK lost the original joints for case {} on {}",
+                    case.id,
+                    case.parameters
                 );
-                let joints_str = &case
-                    .joints
-                    .iter()
-                    .map(|&val| format!("{:5.2}", val))
-                    .collect::<Vec<String>>()
-                    .join(" ");
-                println!("Expected joints: [{}]", joints_str);
-
-                println!("Solutions Matrix:");
-                for solution in &solutions {
-                    let mut row_str = String::new();
-                    for computed in solution {
-                        row_str.push_str(&format!("{:5.2} ", computed.to_degrees()));
-                    }
-                    println!("[{}]", row_str.trim_end());
-                }
-
-                println!("---");
+                assert_eq!(
+                    test_utils::found_joints_approx_equal(&solutions, &reference, seed_tolerance),
+                    Some(0),
+                    "Expected the original joints first in inverse_continuing for case {} on {}: {solutions:?}",
+                    case.id,
+                    case.parameters
+                );
             }
-            assert!(
-                matches!(found_matching, Some(0)),
-                "Fully matching joints must come first. At {}, Expected Some(0), got {:?}",
-                case.id,
-                found_matching
-            );
         }
     }
 

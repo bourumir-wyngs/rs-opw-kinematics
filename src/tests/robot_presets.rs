@@ -1,3 +1,5 @@
+use super::ik_parity::assert_regular_parity;
+use crate::ik_result::GeometryStatus;
 use crate::kinematic_traits::{Joints, Kinematics, Pose};
 use crate::kinematics_impl::OPWKinematics;
 use crate::parameters::opw_kinematics::Parameters;
@@ -144,6 +146,17 @@ fn assert_forward_matches_urdf(parameters: Parameters, xml: &str) {
             assert!(!solutions.is_empty(), "no inverse solutions at {angles:?}");
             for solution in solutions {
                 assert_pose_matches_urdf(robot.forward(&solution), expected, &solution);
+            }
+            for reference in [None, Some(&angles)] {
+                for slot in assert_regular_parity(&robot, &target, reference, &[]) {
+                    if slot.meta.geometry == GeometryStatus::Verified {
+                        assert_pose_matches_urdf(
+                            target,
+                            urdf_forward(xml, &slot.joints),
+                            &slot.joints,
+                        );
+                    }
+                }
             }
         }
     }

@@ -1,3 +1,4 @@
+use super::ik_parity::assert_regular_parity;
 use crate::constraints::{BY_PREV, Constraints};
 use crate::ik_result::{
     Branch, Elbow, GeometryStatus, Joint, JointLimitStatus, Recovery, Shoulder, Singularity, Wrist,
@@ -73,22 +74,26 @@ fn each_slot_matches_the_physical_branch_for_both_references() {
 }
 
 #[test]
-fn unreachable_shoulders_leave_holes_between_verified_slots() {
+fn unreachable_shoulders_leave_labelled_slots_for_every_missing_root() {
     let robot = OPWKinematics::new(Parameters {
         a1: 1.0,
         ..equal_links()
     });
-    let target = robot.forward(&SEED);
-    for (index, slot) in robot.ik(&target, None).iter().enumerate() {
-        assert_eq!(slot.meta.branch.index(), index);
-        if slot.meta.branch.shoulder() == Shoulder::First {
-            assert_eq!(slot.meta.geometry, GeometryStatus::Verified);
-            assert_pose(robot.forward(&slot.joints), target);
-        } else {
-            assert_eq!(slot.meta.geometry, GeometryStatus::NoRealRoot);
-            assert!(slot.joints.iter().all(|angle| angle.is_nan()));
-            assert!(slot.limit_margin_rad.is_nan());
-            assert!(slot.meta.limits.checked().is_empty());
+    let partial = robot.forward(&SEED);
+    let unreachable = Pose::from_parts(DVec3::new(10.0, 0.0, 0.0), partial.rotation);
+    for (target, first_shoulder_reachable) in [(partial, true), (unreachable, false)] {
+        let slots = assert_regular_parity(&robot, &target, None, &[]);
+        for (index, slot) in slots.iter().enumerate() {
+            assert_eq!(slot.meta.branch.index(), index);
+            if first_shoulder_reachable && slot.meta.branch.shoulder() == Shoulder::First {
+                assert_eq!(slot.meta.geometry, GeometryStatus::Verified);
+                assert_pose(robot.forward(&slot.joints), target);
+            } else {
+                assert_eq!(slot.meta.geometry, GeometryStatus::NoRealRoot);
+                assert!(slot.joints.iter().all(|angle| angle.is_nan()));
+                assert!(slot.limit_margin_rad.is_nan());
+                assert!(slot.meta.limits.checked().is_empty());
+            }
         }
     }
 }
@@ -119,7 +124,8 @@ fn checked_limits_retain_all_solutions_through_composed_wrappers() {
     coupled[J3] += coupled[J2];
     let target = robot.forward(&coupled);
     let inner = bare.ik(&bare.forward(&SEED), Some(&SEED));
-    for (slot, underlying) in robot.ik(&target, Some(&coupled)).iter().zip(inner) {
+    let slots = assert_regular_parity(&robot, &target, Some(&coupled), &[]);
+    for (slot, underlying) in slots.iter().zip(inner) {
         assert_eq!(slot.meta.branch, underlying.meta.branch);
         assert_eq!(slot.meta.geometry, GeometryStatus::Verified);
         assert_pose(robot.forward(&slot.joints), target);
@@ -176,25 +182,49 @@ fn a_fully_folded_arm_keeps_its_free_joint_families() {
     // The equal links cancel exactly. Specify the coincident wrist and base
     // center directly so FK rounding cannot obscure the two free joints.
     let target = Pose::from_parts(DVec3::ZERO, robot.forward(&reference).rotation);
-    for slot in robot.ik(&target, Some(&reference)) {
-        let meta = slot.meta;
-        assert_eq!(meta.geometry, GeometryStatus::Verified);
-        assert_pose(robot.forward(&slot.joints), target);
-        for singularity in [
-            Singularity::FreeJ1,
-            Singularity::FreeJ2,
-            Singularity::FoldedElbow,
-        ] {
-            assert!(meta.singularities.contains(singularity));
+    let assert_folded = |joints: &Joints| {
+        assert!((joints[J3].rem_euclid(TAU) - PI).abs() < 1e-8);
+        assert_pose(robot.forward(joints), target);
+    };
+    for (previous, legacy) in [
+        (None, robot.inverse(&target)),
+        (
+            Some(&reference),
+            robot.inverse_continuing(&target, &reference),
+        ),
+    ] {
+        // Free J1 and J2 allow many representatives of the same folded family.
+        for joints in &legacy {
+            assert_folded(joints);
         }
-        assert!(meta.recovery.contains(Recovery::FreeJ1Search));
-        assert!(meta.recovery.contains(Recovery::FreeJ2Search));
-        for shoulder in [Shoulder::First, Shoulder::Second] {
-            for elbow in [Elbow::Positive, Elbow::Negative] {
-                assert!(
-                    meta.family
-                        .contains(Branch::new(shoulder, elbow, meta.branch.wrist()))
-                );
+        for sign in [-1.0, 1.0] {
+            assert!(legacy.iter().any(|joints| sign * joints[J5].sin() > 1e-8));
+        }
+        for slot in robot.ik(&target, previous) {
+            let meta = slot.meta;
+            assert_eq!(meta.geometry, GeometryStatus::Verified);
+            assert_folded(&slot.joints);
+            assert_eq!(
+                slot.joints[J5].sin() > 0.0,
+                meta.branch.wrist() == Wrist::Principal
+            );
+            for singularity in [
+                Singularity::FreeJ1,
+                Singularity::FreeJ2,
+                Singularity::FoldedElbow,
+            ] {
+                assert!(meta.singularities.contains(singularity));
+            }
+            assert!(meta.recovery.contains(Recovery::FreeJ1Search));
+            assert!(meta.recovery.contains(Recovery::FreeJ2Search));
+            for shoulder in [Shoulder::First, Shoulder::Second] {
+                for elbow in [Elbow::Positive, Elbow::Negative] {
+                    assert!(meta.family.contains(Branch::new(
+                        shoulder,
+                        elbow,
+                        meta.branch.wrist()
+                    )));
+                }
             }
         }
     }
@@ -297,6 +327,7 @@ fn finite_joint_angles_that_fail_fk_remain_available_for_diagnosis() {
     // this reference loses all the low angle bits on the way back through FK.
     let mut reference = SEED;
     reference[J1] = 1e20;
+    assert!(robot.inverse_continuing(&target, &reference).is_empty());
     for slot in robot.ik(&target, Some(&reference)) {
         assert_eq!(slot.meta.geometry, GeometryStatus::FailedPoseCheck);
         assert!(slot.joints.iter().all(|q| q.is_finite()));
@@ -324,7 +355,14 @@ fn an_infeasible_wrist_phase_keeps_the_labelled_singular_family() {
     }
     let robot =
         OPWKinematics::new_with_constraints(equal_links(), Constraints::new(lower, upper, BY_PREV));
-    let solutions = robot.ik(&robot.forward(&seed), None);
+    let target = robot.forward(&seed);
+    assert!(robot.inverse(&target).is_empty());
+    let solutions = robot.ik(&target, None);
+    assert!(solutions.iter().all(|slot| {
+        slot.meta.geometry == GeometryStatus::NoRepresentativeFound
+            || (slot.meta.geometry == GeometryStatus::Verified
+                && !slot.meta.limits.violated().is_empty())
+    }));
     for wrist in [Wrist::Principal, Wrist::Flipped] {
         let branch = Branch::new(Shoulder::First, Elbow::Positive, wrist);
         let slot = solutions[branch.index()];
