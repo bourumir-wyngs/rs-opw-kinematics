@@ -3,22 +3,35 @@ use std::fmt;
 use super::{Branch, GeometryStatus};
 
 /// A singularity in OPW model coordinates. Several can occur at the same pose.
+///
+/// The orange dot marks the wrist center and the purple arrow shows the tool's
+/// positive Z direction. When [`FreeJ1`](Self::FreeJ1) and [`FreeJ2`](Self::FreeJ2)
+/// coincide, both joints can turn with J3 folded. For the upward-pointing tool
+/// shown, hold J4 at 0°. J6 counter-rotates J1 to preserve roll, and J5
+/// counter-rotates J2 to keep the tool upright.
+///
+#[doc = include_str!("../../documentation/opw-singularities.svg")]
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Singularity {
-    /// The wrist center lies on the base axis and J1 is free.
+    /// The wrist center lies on the base axis. J1 can turn with J2 and J3 fixed,
+    /// and J4–J6 adjust as needed to preserve the tool orientation.
     FreeJ1,
-    /// The folded arm places the wrist center on the shoulder axis and J2 is free.
+    /// The folded arm places the wrist center on the shoulder axis. J2 can turn
+    /// with J1 and J3 fixed while the wrist preserves the tool orientation.
     FreeJ2,
     /// The effective arm links are parallel at the outer reach boundary.
     ExtendedElbow,
     /// The effective arm links are antiparallel at the inner reach boundary.
+    /// With unequal link lengths, the two elbow branches meet at one J2/J3 pair.
     FoldedElbow,
-    /// The two shoulder branches meet at the shoulder cylinder.
+    /// The two shoulder branches meet at the shoulder cylinder with J1 still determined.
     ShoulderCylinderBoundary,
-    /// Wrist pole at J5 = 0, where the target fixes J4 + J6.
+    /// Wrist pole at J5 = 0, where the target fixes J4 + J6. With J1–J3 fixed,
+    /// J4 and J6 can turn by equal angles in opposite directions.
     WristZero,
-    /// Wrist pole at J5 = ±π, where the target fixes J4 - J6.
+    /// Wrist pole at J5 = ±π, where the target fixes J4 - J6. With J1–J3 fixed,
+    /// J4 and J6 can turn by equal angles in the same direction.
     WristPi,
 }
 

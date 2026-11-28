@@ -291,20 +291,31 @@ Please see the [example](examples/constraints.rs).
 
 ## Supported singularities
 
+![Seven OPW singularities and the combined free J1/J2 case. Each panel shows the wrist center, TCP direction, and which joints can move while the tool pose stays fixed.](documentation/opw-singularities.svg)
+
+The joint angles below use OPW model coordinates. The purple arrow shows the tool's
+positive Z direction. Each example holds the full TCP pose fixed, including tool roll,
+within the configured joint limits.
+
 1. Free base rotation (J1). With `b = 0` and the wrist center on the base rotation axis,
    the position equations cannot determine J1. The solver searches J1 while keeping J2
-   and J3 fixed for each arm branch, then recovers compatible wrist angles. The built-in
+   and J3 fixed for each arm branch. J4, J5 and J6 adjust as needed to preserve the tool orientation. The built-in
    Stäubli TX2-140 is tested at such a pose; ABB IRB2400 geometry also permits this case.
 
 2. Free shoulder rotation (J2). When `c2² = a2² + c3²`, the arm can fold completely at
    model `J3 = π - atan2(a2, c3)`. The wrist center returns to the shoulder rotation axis,
-   so J2 can vary while J1 and J3 stay fixed. The solver searches this family for
+   so J2 can vary while J1 and J3 stay fixed. For the in-plane tool direction shown,
+   hold J4 at 0° and keep J6 fixed. J5 turns by the opposite angle to J2.
+   The solver searches this family for
    candidates compatible with wrist orientation and joint limits. Both Stäubli TX2-140
    and TX40 presets have the required equal effective arm lengths.
 
 3. J1 and J2 free together. A fully folded arm with `c2² = a2² + c3²`,
    `a1 = 0`, and `b = 0` places the wrist center at the shoulder on the base axis. Both J1 and J2
-   can vary while J3 remains folded. The solver selects J1 slices and searches J2
+   can vary while J3 remains folded. For the upward-pointing tool shown, hold J4 at 0°.
+   J6 counter-rotates J1 to preserve roll (`ΔJ6 = -ΔJ1`), and J5 counter-rotates J2
+   to keep the tool upright (`ΔJ5 = -ΔJ2`). Both motions can occur together.
+   The solver selects J1 slices and searches J2
    within each slice, using wrist-limit boundaries to locate feasible regions.
    Tests use a TX2-140-based geometry with `a1` changed to zero; no unchanged built-in
    preset currently has this combination.
@@ -313,7 +324,8 @@ Please see the [example](examples/constraints.rs).
    `J3 = π - atan2(a2, c3)`, the effective arm links are parallel or antiparallel
    and elbow branches merge at the outer or inner reach boundary. The inverse equations
    retain reachable boundary solutions despite arithmetic roundoff. With unequal
-   effective lengths, J2 remains determined at the folded boundary. Tests cover both
+   effective lengths, the folded arm has one J2/J3 pair on the chosen shoulder branch.
+   Moving the wrist center slightly outward gives two distinct pairs again. Tests cover both
    boundaries with the ABB IRB2400 preset.
 
 5. Shoulder-cylinder boundary. With a nonzero lateral offset `b`, the wrist center
@@ -323,14 +335,16 @@ Please see the [example](examples/constraints.rs).
    and elbow boundaries occur together.
 
 6. Wrist joint J5 = 0°. The J4 and J6 axes align, and the target orientation fixes
-   only their sum, `J4 + J6`. The solver recovers this phase and chooses a coupled pair
+   only their sum, `J4 + J6`. With J1–J3 fixed, turn J4 by +10° and J6 by -10°
+   to preserve the TCP pose. The solver recovers this phase and chooses a coupled pair
    near the reference. Without joint limits, the required phase correction is split
    equally between J4 and J6. With limits, it selects a possible pair according to the
    configured preference for previous angles and constraint centers.
 
-7. Wrist joint at J5 = 180°. The wrist is reversed, so the target fixes the difference,
-   `J4 - J6`. Recovery follows the same approach as the zero pole, but the phase correction
-   moves J4 and J6 in opposite directions. 
+7. Wrist joint at J5 = ±180°. The wrist is reversed, so the target fixes the difference,
+   `J4 - J6`. With J1–J3 fixed, turn J4 and J6 by the same angle to preserve the TCP pose.
+   For example, both can turn by +10°. When the reference pair needs a phase correction
+   to reach the target, the solver can adjust J4 and J6 in opposite directions.
 
 Arm and wrist singularities can occur together. 
 
