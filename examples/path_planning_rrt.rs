@@ -179,7 +179,7 @@ fn example(name: &str, start: Joints, goal: Joints, kinematics: KinematicsWithSh
 
     match path {
         Ok(path) => {
-            println!("Took {:?}", &spent);
+            println!("Took {:?}", spent);
             print_summary(&path);
             play_planned_path(kinematics, &path)?;
         }
