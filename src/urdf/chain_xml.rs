@@ -1,6 +1,6 @@
 use super::{
-    UrdfAngle, UrdfJointLimit, chain::ChainSource, continuous_position_limits, has_position_bounds,
-    parse_angle, parse_finite_xml_number,
+    UrdfAngle, UrdfJointLimit, chain::ChainSource, continuous_position_limits, get_limits,
+    has_position_bounds, parse_finite_xml_number,
 };
 use crate::kinematic_traits::Pose;
 use crate::parameter_error::ParameterError::{self, XmlProcessingError};
@@ -16,7 +16,6 @@ pub(super) struct ChainData {
     pub(super) axes: [DVec3; 6],
     pub(super) tip: Pose,
     pub(super) limits: [UrdfJointLimit; 6],
-    pub(super) xacro_bounds: [Option<(UrdfAngle, UrdfAngle)>; 6],
 }
 
 pub(super) fn robot_root(document: Document<'_>) -> Result<Element<'_>, ParameterError> {
@@ -37,8 +36,6 @@ pub(super) fn robot_root(document: Document<'_>) -> Result<Element<'_>, Paramete
     Ok(root)
 }
 
-pub(super) type ParsedLimit = (UrdfJointLimit, Option<(UrdfAngle, UrdfAngle)>);
-
 pub(super) fn read_path(
     path: Vec<Element<'_>>,
     expected_count: usize,
@@ -49,7 +46,6 @@ pub(super) fn read_path(
         axes: [DVec3::ZERO; 6],
         limits: [UrdfJointLimit::Unspecified; 6],
         tip: Pose::IDENTITY,
-        xacro_bounds: [None; 6],
     };
     let mut count = 0;
     let mut names = HashSet::new();
@@ -178,8 +174,16 @@ impl ChainData {
         }
         self.axes[*count] = self.tip.transform_vector(axis / length);
         self.origins[*count] = self.tip;
-        (self.limits[*count], self.xacro_bounds[*count]) =
-            position_limits(kind, child(joint, "limit"), source)?;
+        let limit = child(joint, "limit");
+        self.limits[*count] = match (source, limit) {
+            (ChainSource::Named { .. }, Some(limit)) => {
+                // The legacy parameter record exposes effective solver bounds.
+                // Use its Xacro-aware conversion once, in the original angle units.
+                let (lower, upper) = get_limits(limit, Some(kind)).map_err(|e| e.to_string())?;
+                UrdfJointLimit::Bounded { lower, upper }
+            }
+            _ => position_limits(kind, limit)?,
+        };
         *count += 1;
         Ok(())
     }
@@ -201,50 +205,33 @@ fn vector(value: &str, field: &str) -> Result<DVec3, String> {
     Ok(DVec3::from_array(xyz))
 }
 
-fn position_limits(
-    kind: &str,
-    limit: Option<Element<'_>>,
-    source: ChainSource,
-) -> Result<ParsedLimit, String> {
+fn position_limits(kind: &str, limit: Option<Element<'_>>) -> Result<UrdfJointLimit, String> {
     let parse_bound = |name: &str, value: &str| {
-        let angle = match source {
-            ChainSource::Named { .. } => parse_angle(value).map_err(|e| e.to_string()),
-            ChainSource::Expanded => parse_finite_xml_number(value, name)
-                .map(UrdfAngle::Radians)
-                .map_err(|e| e.to_string()),
-        };
-        angle.map_err(|e| format!("invalid {name} position limit {value:?}: {e}"))
+        parse_finite_xml_number(value, name)
+            .map_err(|e| format!("invalid {name} position limit {value:?}: {e}"))
     };
-    let (lower, upper) = if kind == "continuous" {
-        let Some(bounds) = continuous_position_limits(limit, parse_bound)? else {
-            return Ok((UrdfJointLimit::Continuous, None));
-        };
-        bounds
-    } else {
-        let Some(limit) = limit.filter(has_position_bounds) else {
-            return Ok((UrdfJointLimit::Unspecified, None));
-        };
-        // In URDF 1.0 a single missing revolute bound defaults to zero.
-        (
-            parse_bound("lower", limit.attribute_value("lower").unwrap_or("0"))?,
-            parse_bound("upper", limit.attribute_value("upper").unwrap_or("0"))?,
-        )
+    if kind == "continuous" {
+        let bounds = continuous_position_limits(limit, |name, value| {
+            parse_bound(name, value).map(UrdfAngle::Radians)
+        })?;
+        return Ok(match bounds {
+            Some((lower, upper)) => UrdfJointLimit::Bounded {
+                lower: lower.radians(),
+                upper: upper.radians(),
+            },
+            None => UrdfJointLimit::Continuous,
+        });
+    }
+    let Some(limit) = limit.filter(has_position_bounds) else {
+        return Ok(UrdfJointLimit::Unspecified);
     };
-    let (start, end) = (lower.radians(), upper.radians());
-    if start > end {
+    // If only one position bound is supplied, the other defaults to zero in URDF 1.0.
+    let lower = parse_bound("lower", limit.attribute_value("lower").unwrap_or("0"))?;
+    let upper = parse_bound("upper", limit.attribute_value("upper").unwrap_or("0"))?;
+    if lower > upper {
         return Err(format!(
-            "lower position limit {start} exceeds upper limit {end}"
+            "lower position limit {lower} exceeds upper limit {upper}"
         ));
     }
-    let xacro_bounds = match (lower, upper) {
-        (UrdfAngle::Radians(_), UrdfAngle::Radians(_)) => None,
-        bounds => Some(bounds),
-    };
-    Ok((
-        UrdfJointLimit::Bounded {
-            lower: start,
-            upper: end,
-        },
-        xacro_bounds,
-    ))
+    Ok(UrdfJointLimit::Bounded { lower, upper })
 }

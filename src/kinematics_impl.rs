@@ -18,9 +18,6 @@ pub struct OPWKinematics {
     /// The parameters that were used to construct this solver.
     pub(crate) parameters: Parameters,
     constraints: Option<Constraints>,
-    /// Requested URDF base and tool transforms, when this concrete solver represents a chain.
-    #[cfg(feature = "allow_filesystem")]
-    urdf_frames: Option<(Pose, Pose)>,
     /// Geometry permits a free J1 at a wrist center on the base axis.
     pub(crate) j1free: bool,
     /// Equal effective arm lengths permit a free J2 when fully folded.
@@ -48,24 +45,6 @@ impl OPWKinematics {
     /// Panics if any joint offset is non-finite or outside ±2π radians (±360°).
     pub fn new_with_constraints(parameters: Parameters, constraints: Constraints) -> Self {
         Self::from_parameters(parameters, Some(constraints))
-    }
-
-    #[cfg(feature = "allow_filesystem")]
-    pub(crate) fn with_urdf_frames(mut self, base: Pose, tool: Pose) -> Self {
-        self.urdf_frames =
-            (base != Pose::IDENTITY || tool != Pose::IDENTITY).then_some((base, tool));
-        self
-    }
-
-    fn urdf_frames(&self) -> Option<&(Pose, Pose)> {
-        #[cfg(feature = "allow_filesystem")]
-        {
-            self.urdf_frames.as_ref()
-        }
-        #[cfg(not(feature = "allow_filesystem"))]
-        {
-            None
-        }
     }
 
     fn from_parameters(parameters: Parameters, constraints: Option<Constraints>) -> Self {
@@ -99,8 +78,6 @@ impl OPWKinematics {
         Self {
             parameters,
             constraints,
-            #[cfg(feature = "allow_filesystem")]
-            urdf_frames: None,
             j1free,
             j2free,
             j1j2free,
@@ -210,14 +187,34 @@ impl Kinematics for OPWKinematics {
             return self.inverse_5dof(pose, 0.0);
         }
 
-        self.inverse_with_reference(pose, self.constraint_centers(), None)
+        self.filter_constraints_compliant(self.inverse_intern(
+            pose,
+            self.constraint_centers(),
+            None,
+        ))
     }
 
     // Resolves wrist singularities near the previous joint values in wrist_branch.
     // If this is 5 degree of freedom robot only, the 6 joint is set to as it was previous.
     // The rotation of pose in this case is only approximate.
     fn inverse_continuing(&self, pose: &Pose, prev: &Joints) -> Solutions {
-        self.inverse_near(pose, prev, self.parameters.dof == 5)
+        if self.parameters.dof == 5 {
+            return self.inverse_continuing_5dof(pose, prev);
+        }
+
+        let previous = if prev[0].is_nan() {
+            // Special value CONSTRAINT_CENTERED has been used
+            self.constraint_centers()
+        } else {
+            prev
+        };
+        if !previous.iter().all(|joint| joint.is_finite()) {
+            return Vec::new();
+        }
+        let mut solutions = self.inverse_intern(pose, previous, None);
+        self.normalize_and_validate(&mut solutions, pose, previous, false);
+        self.sort_by_closeness(&mut solutions, previous);
+        self.filter_constraints_compliant(solutions)
     }
 
     fn forward(&self, joints: &Joints) -> Pose {
@@ -239,10 +236,6 @@ impl Kinematics for OPWKinematics {
             DVec3::new(0.0, 0.0, p.c1),
             DQuat::from_axis_angle(DVec3::Z, q1),
         );
-        let pose1 = match self.urdf_frames() {
-            Some((base, _)) => *base * pose1,
-            None => pose1,
-        };
 
         // Pose 2: The c2 - spanning arm is by c1 up, by a1 along x, and rotated around z by
         let pose2 = pose1
@@ -289,61 +282,10 @@ impl Kinematics for OPWKinematics {
         }
         let mut preferred = *self.constraint_centers();
         preferred[J6] = j6;
-        self.inverse_with_reference(pose, &preferred, Some(j6))
+        self.filter_constraints_compliant(self.inverse_intern(pose, &preferred, Some(j6)))
     }
 
     fn inverse_continuing_5dof(&self, pose: &Pose, prev: &Joints) -> Solutions {
-        self.inverse_near(pose, prev, true)
-    }
-
-    fn constraints(&self) -> &Option<Constraints> {
-        &self.constraints
-    }
-}
-
-impl OPWKinematics {
-    /// Convert the requested tip in the selected base to the flange in OPW coordinates.
-    fn flange_target(&self, pose: &Pose) -> Result<Pose, PoseError> {
-        let Some((base, tool)) = self.urdf_frames() else {
-            return Ok(*pose);
-        };
-        let to_base = base.rotation.conjugate();
-        let rotation = to_base * pose.rotation * tool.rotation.conjugate();
-        Pose::try_from_parts(
-            to_base * (pose.translation - base.translation) - rotation * tool.translation,
-            rotation,
-        )
-    }
-
-    /// Compare the TCP position and, optionally, its Z direction in the common OPW base.
-    /// A free flange roll can move an eccentric TCP or turn a tilted tool axis.
-    fn matches_5dof_target(&self, flange: &Pose, target: &Pose, check_direction: bool) -> bool {
-        let (position_error, tool_axis) = match self.urdf_frames() {
-            Some((_, tool)) => (
-                flange.transform_point(tool.translation) - target.transform_point(tool.translation),
-                tool.rotation * DVec3::Z,
-            ),
-            None => (flange.translation - target.translation, DVec3::Z),
-        };
-        position_error.length() <= self.distance_tolerance
-            && (!check_direction
-                || (flange.rotation * tool_axis - target.rotation * tool_axis).length()
-                    <= ANGULAR_TOLERANCE)
-    }
-
-    fn inverse_with_reference(
-        &self,
-        pose: &Pose,
-        reference: &Joints,
-        fixed_j6: Option<f64>,
-    ) -> Solutions {
-        let Ok(flange) = self.flange_target(pose) else {
-            return Vec::new();
-        };
-        self.filter_constraints_compliant(self.inverse_intern(&flange, reference, fixed_j6))
-    }
-
-    fn inverse_near(&self, pose: &Pose, prev: &Joints, five_dof: bool) -> Solutions {
         let previous = if prev[0].is_nan() {
             // Special value CONSTRAINT_CENTERED has been used
             self.constraint_centers()
@@ -353,16 +295,19 @@ impl OPWKinematics {
         if !previous.iter().all(|joint| joint.is_finite()) {
             return Vec::new();
         }
-        let Ok(flange) = self.flange_target(pose) else {
-            return Vec::new();
-        };
-        let fixed_j6 = five_dof.then_some(previous[J6]);
-        let mut solutions = self.inverse_intern(&flange, previous, fixed_j6);
-        self.normalize_and_validate(&mut solutions, &flange, previous, five_dof);
+
+        let mut solutions = self.inverse_intern(pose, previous, Some(previous[J6]));
+        self.normalize_and_validate(&mut solutions, pose, previous, true);
         self.sort_by_closeness(&mut solutions, previous);
         self.filter_constraints_compliant(solutions)
     }
 
+    fn constraints(&self) -> &Option<Constraints> {
+        &self.constraints
+    }
+}
+
+impl OPWKinematics {
     /// Computes the TCP pose from joint angles in radians, returning an error if
     /// the computed pose is invalid.
     ///
@@ -406,17 +351,6 @@ impl OPWKinematics {
     /// # Ok::<(), PoseError>(())
     /// ```
     pub fn try_forward(&self, joints: &Joints) -> Result<Pose, PoseError> {
-        let flange = self.try_forward_flange(joints)?;
-        let Some((base, tool)) = self.urdf_frames() else {
-            return Ok(flange);
-        };
-        Pose::try_from_parts(
-            base.transform_point(flange.transform_point(tool.translation)),
-            base.rotation * flange.rotation * tool.rotation,
-        )
-    }
-
-    fn try_forward_flange(&self, joints: &Joints) -> Result<Pose, PoseError> {
         let p = &self.parameters;
 
         // Apply sign corrections and offsets
@@ -759,16 +693,17 @@ impl OPWKinematics {
                     continue;
                 }
             }
-            let Ok(actual) = self.try_forward_flange(&joints) else {
+            let Ok(actual) = self.try_forward(&joints) else {
                 continue;
             };
-            let valid = if fixed_j6.is_some() {
-                self.matches_5dof_target(&actual, pose, true)
+            let orientation_error = if fixed_j6.is_some() {
+                (actual.rotation * DVec3::Z - pose.rotation * DVec3::Z).length()
             } else {
-                (actual.translation - pose.translation).length() <= self.distance_tolerance
-                    && actual.angular_distance(*pose) <= ANGULAR_TOLERANCE
+                actual.angular_distance(*pose)
             };
-            if valid {
+            if (actual.translation - pose.translation).length() <= self.distance_tolerance
+                && orientation_error <= ANGULAR_TOLERANCE
+            {
                 self.push_unique(&mut result, joints);
             }
         }
@@ -826,23 +761,25 @@ impl OPWKinematics {
     }
 
     /// Keeps discrete solutions in the overlap with singular arm families.
-    pub(crate) fn inverse_candidates<'a>(
-        &'a self,
+    pub(crate) fn inverse_candidates(
+        &self,
         pose: &Pose,
         reference: &Joints,
         fixed_j6: Option<f64>,
-    ) -> impl Iterator<Item = Joints> + use<'a> {
+    ) -> impl Iterator<Item = Joints> + use<> {
         let matrix = RotationMatrix::from_quat(pose.rotation);
         let near = J4J6Near::from_joints(reference, &self.parameters);
         let recovery = self.arm_branches(pose);
         let singular = self.singular_arm_candidates(pose, &recovery, reference, fixed_j6);
+        let robot = *self;
         let reference = *reference;
         recovery
             .branches
             .into_iter()
             .flat_map(move |arm| {
-                Self::wrist_branch(&matrix, arm, &near)
-                    .filter_map(move |wrist| self.wrist_to_joints(arm, wrist, &reference, fixed_j6))
+                Self::wrist_branch(&matrix, arm, &near).filter_map(move |wrist| {
+                    robot.wrist_to_joints(arm, wrist, &reference, fixed_j6)
+                })
             })
             .chain(singular)
     }
@@ -886,11 +823,14 @@ impl OPWKinematics {
                     }
                 }
             }
-            let Ok(actual) = self.try_forward_flange(&solution) else {
+            let Ok(actual) = self.try_forward(&solution) else {
                 continue;
             };
             let valid = if fixed_j6.is_some() {
-                self.matches_5dof_target(&actual, pose, verify_lifted_axis)
+                (actual.translation - pose.translation).length() <= self.distance_tolerance
+                    && (!verify_lifted_axis
+                        || (actual.rotation * DVec3::Z - pose.rotation * DVec3::Z).length()
+                            <= ANGULAR_TOLERANCE)
             } else {
                 compare_poses(pose, &actual, self.distance_tolerance, ANGULAR_TOLERANCE)
             };
@@ -928,18 +868,21 @@ impl OPWKinematics {
             if !solution.iter().all(|joint| joint.is_finite()) {
                 return false;
             }
-            let Ok(actual) = self.try_forward_flange(solution) else {
+            let Ok(actual) = self.try_forward(solution) else {
                 return false;
             };
             if !pose.translation.is_finite() || !pose.rotation.is_finite() {
                 return false;
             }
-            if five_dof {
-                self.matches_5dof_target(&actual, pose, true)
+            let orientation_error = if five_dof {
+                // Tool roll is ignored, but tool direction must still match,
+                // including when c4 is zero and direction cannot affect XYZ.
+                (actual.rotation * DVec3::Z - pose.rotation * DVec3::Z).length()
             } else {
-                (actual.translation - pose.translation).length() <= self.distance_tolerance
-                    && actual.angular_distance(*pose) <= ANGULAR_TOLERANCE
-            }
+                actual.angular_distance(*pose)
+            };
+            (actual.translation - pose.translation).length() <= self.distance_tolerance
+                && orientation_error <= ANGULAR_TOLERANCE
         });
     }
 

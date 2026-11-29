@@ -9,7 +9,6 @@ use crate::kinematics_impl::OPWKinematics;
 use crate::parameter_error::ParameterError;
 use crate::parameters::opw_kinematics::Parameters;
 use crate::tool::{Base, Tool};
-use glam::DVec3;
 use std::sync::Arc;
 use sxd_document::{dom::Element, parser};
 
@@ -39,8 +38,6 @@ pub struct UrdfChain {
     pub tool: Pose,
     /// Position limits in base-to-tip joint order.
     pub limits: [UrdfJointLimit; 6],
-    // An exact turn in Xacro degrees can become slightly wider or narrower in radians.
-    xacro_bounds: [Option<(UrdfAngle, UrdfAngle)>; 6],
 }
 
 /// Imports a six-axis arm from an expanded URDF 1.0 document.
@@ -106,53 +103,21 @@ pub(super) fn from_path(
         chain.axes[5] = chain.axes[3];
         chain.origins[5] = chain.origins[3];
     }
-    let (mut parameters, base, mut tool) = extract_geometry(
-        &chain.origins,
-        &chain.axes,
-        chain.tip,
-        matches!(source, ChainSource::Named { .. }),
-    )?;
-    if dof == 5 {
-        // Put the flange at the wrist center (c4 = 0), retaining the tip pose.
-        tool = Pose::from_translation(DVec3::Z * parameters.c4) * tool;
-        parameters.c4 = 0.0;
-        parameters.dof = 5;
-        parameters.sign_corrections[5] = 0;
-    }
+    let base_axis_reference = match source {
+        ChainSource::Expanded => None,
+        ChainSource::Named { .. } => super::named::horizontal_base_axis(&chain),
+    };
+    let (parameters, base, tool) =
+        extract_geometry(&chain.origins, &chain.axes, chain.tip, base_axis_reference)?;
     Ok(UrdfChain {
         parameters,
         base,
         tool,
         limits: chain.limits,
-        xacro_bounds: chain.xacro_bounds,
     })
 }
 
 impl UrdfChain {
-    /// Infers the base from the first named joint's parent and the tip from the
-    /// last named joint's child. Intermediate joints are followed by connectivity.
-    /// Without explicit names, the legacy name normalization selects J1 and J6.
-    /// A custom array matches the two endpoint names exactly. Ambiguous names are
-    /// rejected. An unambiguous five-joint model without J6 uses the zero-`c4`
-    /// convention. Only a five-joint fragment with no link references needs all
-    /// five names to establish its serial order.
-    ///
-    /// A self-contained Xacro macro may supply the joints and use
-    /// `${radians(...)}` position bounds. General Xacro expansion is external.
-    pub fn from_joint_names(
-        xml: &str,
-        joint_names: Option<[&str; 6]>,
-    ) -> Result<Self, ParameterError> {
-        let mut chain = super::named::read_named_chain(xml, &joint_names)?;
-        // Historical parameter exports measure c1 from the selected base. A
-        // translation along J1 can move between the base and c1 without changing FK.
-        let z = chain.base.rotation * DVec3::Z;
-        let height = chain.base.translation.dot(z);
-        chain.parameters.c1 += height;
-        chain.base.translation -= z * height;
-        Ok(chain)
-    }
-
     /// Builds a solver whose forward and inverse poses use the requested base and tip.
     /// Intermediate joint poses use the solver's OPW frames. URDF link meshes
     /// can have different local origins and orientations.
@@ -174,29 +139,6 @@ impl UrdfChain {
     /// Manually changing `parameters.offsets` to values outside ±2π or to
     /// non-finite values causes [`OPWKinematics::new_with_constraints`] to panic.
     pub fn to_robot(&self, sorting_weight: f64) -> Result<Tool, ParameterError> {
-        let robot =
-            OPWKinematics::new_with_constraints(self.parameters, self.constraints(sorting_weight)?);
-        if self.parameters.dof == 5 {
-            // Five-axis IK must validate the selected tip position and pointing
-            // direction while allowing free roll. Keep the tool inside the solver.
-            return Ok(Tool {
-                robot: Arc::new(robot.with_urdf_frames(self.base, self.tool)),
-                tool: Pose::IDENTITY,
-            });
-        }
-        let mounted = Base {
-            robot: Arc::new(robot),
-            base: self.base,
-        };
-        Ok(Tool {
-            robot: Arc::new(mounted),
-            tool: self.tool,
-        })
-    }
-
-    /// Builds solver limits in URDF joint coordinates. Returns an error for an
-    /// invalid or locked bounded joint, as in [`Self::to_robot`].
-    pub fn constraints(&self, sorting_weight: f64) -> Result<Constraints, ParameterError> {
         let mut from = [0.0; 6];
         let mut to = [0.0; 6];
         for (index, limit) in self.limits.iter().enumerate() {
@@ -213,12 +155,21 @@ impl UrdfChain {
                         index + 1
                     )));
                 }
-                let (lower, upper) = self.xacro_bounds[index]
-                    .filter(|(a, b)| (a.radians(), b.radians()) == (lower, upper))
-                    .unwrap_or((UrdfAngle::Radians(lower), UrdfAngle::Radians(upper)));
-                (from[index], to[index]) = bounded_solver_limits(lower, upper);
+                (from[index], to[index]) =
+                    bounded_solver_limits(UrdfAngle::Radians(lower), UrdfAngle::Radians(upper));
             }
         }
-        Ok(Constraints::new(from, to, sorting_weight))
+        let robot = OPWKinematics::new_with_constraints(
+            self.parameters,
+            Constraints::new(from, to, sorting_weight),
+        );
+        let mounted = Base {
+            robot: Arc::new(robot),
+            base: self.base,
+        };
+        Ok(Tool {
+            robot: Arc::new(mounted),
+            tool: self.tool,
+        })
     }
 }

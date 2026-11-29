@@ -868,24 +868,13 @@ both are equal. For a `revolute` joint with explicitly equal endpoints,
 The [test models](src/tests/data) are organized by manufacturer. Each manufacturer
 folder with imported URDF fixtures documents their upstream sources and licenses.
 
-The name-based entry points now use the same chain reader. `from_urdf_file`
-selects the parent link of J1 and the child link of J6. The returned
-`OPWKinematics` uses those frames and the inferred joint offsets. Fixed
-adapters between J1 and J6 are included. Use `from_urdf_chain` with explicit
-link names to include a mount before J1 or a tool after J6.
-
-For XML in memory, `UrdfChain::from_joint_names(xml, names)` exposes the full
-chain. `None` recognizes names such as `joint_1` and `${prefix}joint_a6`.
-With an explicit array, only the first and last joint names select a connected
-six-axis arm. Use exact names for a cell with multiple arms whose normalized
-endpoint names match. The legacy `from_urdf` function still returns dimensions,
-signs and limits for callers that supply their own offsets in OPW coordinates.
-
-Name-based loading also accepts a self-contained Xacro arm definition with
-`${radians(...)}` position limits. A model with exactly five joint definitions
-and no matching J6 keeps the five-axis convention with `c4 = 0`. For historical
-five-joint fragments that omit all parent and child links, the five joint names
-supply the order.
+The name-based readers infer the endpoints from J1's parent and J6's child,
+then use the same chain importer to include fixed adapters between them.
+`from_urdf` accepts optional exact joint names for selecting an arm.
+`from_urdf_file` returns the usual OPW solver with zero joint offsets. For
+inferred offsets and poses in the requested base and tip frames, use
+`from_urdf_chain`. A model with exactly five joint definitions and no matching
+J6 retains the five-axis convention with `c4 = 0`.
 
 ```rust
 let robot = rs_opw_kinematics::urdf::from_urdf_file("/path/to/robot.urdf")

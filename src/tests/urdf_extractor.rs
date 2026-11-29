@@ -1,6 +1,5 @@
 #![allow(clippy::approx_constant)]
 
-use super::robot_presets::{assert_pose_matches_urdf, urdf_forward};
 use crate::kinematic_traits::Joints;
 use crate::parameters::opw_kinematics::Parameters;
 use crate::urdf;
@@ -326,157 +325,34 @@ fn test_extraction_m20ia() {
 
 const ABB_CHAIN: &str = include_str!("data/abb/irb120_3_58.urdf");
 
-fn read_file_robot(xml: &str, name: &str) -> crate::kinematics_impl::OPWKinematics {
-    use std::io::Write;
-
-    let path = std::env::temp_dir().join(format!("rs-opw-{name}-{}.urdf", std::process::id()));
-    std::fs::File::create_new(&path)
-        .unwrap()
-        .write_all(xml.as_bytes())
-        .unwrap();
-    let result = urdf::from_urdf_file(&path);
-    std::fs::remove_file(path).unwrap();
-    result.unwrap()
-}
-
 #[test]
-fn file_reader_matches_explicit_chain_with_fixed_adapter() {
-    use crate::constraints::BY_PREV;
-    use crate::kinematic_traits::Kinematics;
-    use crate::utils::assert_pose_eq;
-
-    // J1's origin exercises the base frame; link_6 is rotated relative to the OPW flange.
-    // The fixed adapter is listed after J6 but lies between the renamed J2 and J3.
+fn named_endpoints_forward_fixed_adapter_geometry_to_chain_reader() {
+    // Split the J2-to-J3 translation across a rotated adapter and J3. Their
+    // opposite rotations cancel, so the original upper arm is still 0.27 m.
     let xml = ABB_CHAIN
-        .replacen(
-            r#"rpy="0 0 0" xyz="0 0 0""#,
-            r#"rpy="0.2 -0.1 0.4" xyz="0.1 0.2 -0.3""#,
-            1,
-        )
-        .replace("joint_2", "shoulder_pitch")
-        .replace("joint_3", "elbow")
+        .replace("joint_1", "waist")
+        .replace("joint_6", "roll")
         .replace(
             r#"<parent link="link_2" />"#,
             r#"<parent link="adapter" />"#,
         )
         .replace(
-            "</robot>",
-            r#"
-          <joint name="elbow_adapter" type="fixed">
-            <parent link="link_2"/><child link="adapter"/>
-            <origin xyz="0.03 0 0.05" rpy="0 0.3 0"/>
-          </joint></robot>"#,
-        );
-    let expected = urdf::from_urdf_chain(&xml, "base_link", "link_6")
-        .unwrap()
-        .to_robot(BY_PREV)
-        .unwrap();
-
-    let robot = read_file_robot(&xml, "six-axis-adapter");
-
-    for joints in [[0.0; 6], [0.3, -0.4, 0.5, -0.2, 0.7, 0.8]] {
-        let target = expected.forward(&joints);
-        assert_pose_matches_urdf(
-            target,
-            urdf_forward(&xml, "base_link", "link_6", &joints),
-            &joints,
-        );
-        assert_pose_eq(&robot.forward(&joints), &target, 1e-10, 1e-7);
-        assert_pose_eq(&robot.try_forward(&joints).unwrap(), &target, 1e-10, 1e-7);
-        for (actual, reference) in robot
-            .forward_with_joint_poses(&joints)
-            .into_iter()
-            .zip(expected.forward_with_joint_poses(&joints))
-        {
-            assert_pose_eq(&actual, &reference, 1e-10, 1e-7);
-        }
-        for solutions in [
-            robot.inverse(&target),
-            robot.inverse_continuing(&target, &joints),
-        ] {
-            assert!(!solutions.is_empty());
-            for solution in solutions {
-                assert_pose_eq(&expected.forward(&solution), &target, 1e-7, 1e-7);
-            }
-        }
-    }
-}
-
-#[test]
-fn five_axis_file_and_named_chain_reach_the_selected_tip() {
-    use crate::constraints::BY_PREV;
-    use crate::kinematic_traits::{Kinematics, Pose};
-    use glam::{DQuat, DVec3};
-
-    // The J5 child is the tip. Its frame is tilted relative to the canonical flange.
-    // Displacing its origin along J5 preserves the wrist axes but moves the tip off-axis.
-    let (first_five, _) = ABB_CHAIN
-        .split_once(r#"<joint name="joint_6" type="revolute">"#)
-        .unwrap();
-    for lateral_offset in ["0", "0.08"] {
-        let xml = format!("{first_five}</robot>").replace(
-            r#"rpy="0 0 0" xyz="0.302 0 0""#,
-            &format!(r#"rpy="0 0.4 0" xyz="0.302 {lateral_offset} 0""#),
-        );
-        let model = urdf::UrdfChain::from_joint_names(&xml, None).unwrap();
-        assert_eq!(model.parameters.dof, 5);
-        let file_robot = read_file_robot(&xml, "five-axis-tip");
-        let chain_robot = model.to_robot(BY_PREV).unwrap();
-        let reference = [0.3, -0.4, 0.5, -0.2, 0.7, 0.0];
-        let expected = urdf_forward(&xml, "base_link", "link_5", &reference[..5]);
-        let target = Pose::from_parts(
-            expected.transform_point3(DVec3::ZERO),
-            DQuat::from_mat4(&expected),
-        );
-        for robot in [&file_robot as &dyn Kinematics, &chain_robot] {
-            for (check_direction, solutions) in [
-                (false, robot.inverse_5dof(&target, reference[5])),
-                (true, robot.inverse_continuing_5dof(&target, &reference)),
-            ] {
-                assert!(
-                    !solutions.is_empty(),
-                    "lost a reachable tip, offset {lateral_offset}"
-                );
-                for solution in solutions {
-                    let actual = robot.forward(&solution);
-                    assert_pose_matches_urdf(
-                        actual,
-                        urdf_forward(&xml, "base_link", "link_5", &solution[..5]),
-                        &solution,
-                    );
-                    assert!(
-                        actual.translation.distance(target.translation) < 1e-6,
-                        "missed tip: {solution:?}"
-                    );
-                    if check_direction {
-                        assert!(
-                            (actual.rotation * DVec3::Z).distance(target.rotation * DVec3::Z)
-                                < 1e-6,
-                            "wrong tip direction: {solution:?}"
-                        );
-                    }
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn named_reader_uses_only_the_first_and_last_joint_names() {
-    let names = ["waist", "unused2", "unused3", "unused4", "unused5", "roll"];
-    let xml = ABB_CHAIN
-        .replace("joint_1", "waist")
-        .replace("joint_6", "roll")
+            r#"rpy="0 0 0" xyz="0 0 0.27""#,
+            r#"rpy="0 0 -1.2" xyz="0 0 0.24""#,
+        )
         .replace(
             "</robot>",
             r#"
-          <transmission name="drive"><joint name="waist"/></transmission>
-          <ros2_control name="hardware"><joint name="roll"/></ros2_control>
-          </robot>"#,
+          <joint name="elbow_adapter" type="fixed"><parent link="link_2"/><child link="adapter"/>
+            <origin xyz="0 0 0.03" rpy="0 0 1.2"/></joint>
+          <transmission name="drive"><joint name="waist"/></transmission></robot>"#,
         );
+    let names = ["waist", "unused2", "unused3", "unused4", "unused5", "roll"];
     let named = urdf::from_urdf(xml.clone(), &Some(names)).unwrap();
-    let explicit = urdf::from_urdf_chain(&xml, "base_link", "link_6").unwrap();
-    assert_parameter_extraction(explicit.parameters, named, "ABB IRB120");
+    let chain = urdf::from_urdf_chain(&xml, "base_link", "link_6").unwrap();
+    assert!((named.c2 - 0.27).abs() < 1e-12);
+    assert_eq!(named.sign_corrections, chain.parameters.sign_corrections);
+    assert_parameter_extraction(chain.parameters, named, "ABB IRB120 with adapter");
 
     let ambiguous = xml.replace(
         "</robot>",
@@ -504,6 +380,19 @@ fn named_reader_uses_only_the_first_and_last_joint_names() {
 }
 
 #[test]
+fn file_reader_keeps_the_legacy_zero_offset_convention() {
+    use crate::constraints::BY_PREV;
+    use crate::kinematic_traits::{JOINTS_AT_ZERO, Kinematics};
+
+    let path = "src/tests/data/fanuc/m10ia_macro.xacro";
+    let file_robot = urdf::from_urdf_file(path).unwrap();
+    let manual = read_urdf(path).to_robot(BY_PREV, &JOINTS_AT_ZERO);
+    for q in [JOINTS_AT_ZERO, [0.3, -0.4, 0.5, -0.6, 0.7, -0.8]] {
+        assert_eq!(file_robot.forward(&q), manual.forward(&q));
+    }
+}
+
+#[test]
 fn named_xacro_limits_preserve_a_subturn_that_rounds_to_one_turn() {
     use crate::constraints::BY_PREV;
     use std::f64::consts::TAU;
@@ -516,14 +405,6 @@ fn named_xacro_limits_preserve_a_subturn_that_rounds_to_one_turn() {
                 r#"name="joint_2" type="{kind}">
               <limit lower="${{radians(-719)}}" upper="${{radians(-359.00000000000006)}}"/>"#
             ),
-        );
-        let chain = urdf::UrdfChain::from_joint_names(&xml, None).unwrap();
-        assert_eq!(
-            chain.limits[1],
-            urdf::UrdfJointLimit::Bounded {
-                lower: (-719.0_f64).to_radians(),
-                upper: (-359.00000000000006_f64).to_radians(),
-            }
         );
         let limits = urdf::from_urdf(xml, &None).unwrap().constraints(BY_PREV);
         assert!(

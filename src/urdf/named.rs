@@ -1,15 +1,16 @@
 //! Endpoint inference for the historical joint-name API. The chain reader owns the geometry.
-use super::UrdfChain;
 use super::chain::{ChainSource, from_path};
-use super::chain_xml::{child, joint_path, robot_root};
+use super::chain_xml::{ChainData, child, joint_path, robot_root};
+use super::{URDFParameters, UrdfJointLimit};
 use crate::parameter_error::ParameterError::{self, XmlProcessingError};
 use crate::simplify_joint_name::preprocess_joint_name;
+use glam::DVec3;
 use sxd_document::{QName, dom::Element, parser};
 
 pub(super) fn read_named_chain(
     xml: &str,
     joint_names: &Option<[&str; 6]>,
-) -> Result<UrdfChain, ParameterError> {
+) -> Result<URDFParameters, ParameterError> {
     let package = parser::parse(xml).map_err(|e| XmlProcessingError(e.to_string()))?;
     let root = robot_root(package.as_document())?;
     let names = joint_names.unwrap_or(["joint1", "joint2", "joint3", "joint4", "joint5", "joint6"]);
@@ -32,22 +33,27 @@ pub(super) fn read_named_chain(
     let mut selected = None;
     let mut total_joints = 0;
     for scope in std::iter::once(root).chain(macros) {
-        let joints: Vec<_> = scope
+        let mut joints = Vec::new();
+        for joint in scope
             .children()
             .into_iter()
             .filter_map(|node| node.element())
             .filter(|e| e.name() == QName::new("joint"))
-            .map(|joint| {
+        {
+            total_joints += 1;
+            if matches!(
+                joint.attribute_value("type"),
+                Some("revolute" | "continuous")
+            ) {
                 let name = joint.attribute_value("name").unwrap_or("");
                 let name = if joint_names.is_some() {
                     name.to_owned()
                 } else {
                     preprocess_joint_name(name)
                 };
-                (joint, name)
-            })
-            .collect();
-        total_joints += joints.len();
+                joints.push((joint, name));
+            }
+        }
         if let Some(first) = find_unique(&joints, names[0])? {
             if selected.is_some() {
                 return Err(XmlProcessingError(format!(
@@ -96,7 +102,45 @@ pub(super) fn read_named_chain(
         }
         path
     };
-    from_path(path, ChainSource::Named { dof })
+    let chain = from_path(path, ChainSource::Named { dof })?;
+    let mut p = chain.parameters;
+    if dof == 5 {
+        p.dof = 5;
+        p.c4 = 0.0;
+        p.sign_corrections[5] = 0;
+    }
+    // Legacy exports measure shoulder height from the selected base link.
+    let height = chain
+        .base
+        .translation
+        .dot(chain.base.transform_vector(DVec3::Z));
+    let (mut from, mut to) = ([0.0; 6], [0.0; 6]);
+    for (i, limit) in chain.limits.iter().enumerate() {
+        if let UrdfJointLimit::Bounded { lower, upper } = *limit {
+            (from[i], to[i]) = (lower, upper);
+        }
+    }
+    Ok(URDFParameters {
+        a1: p.a1,
+        a2: p.a2,
+        b: p.b,
+        c1: p.c1 + height,
+        c2: p.c2,
+        c3: p.c3,
+        c4: p.c4,
+        sign_corrections: p.sign_corrections,
+        from,
+        to,
+        dof: p.dof,
+    })
+}
+
+// A horizontal upper arm does not determine the orientation of the OPW base
+// axis. KUKA's published parameter convention uses J1's local +Z in that case.
+pub(super) fn horizontal_base_axis(chain: &ChainData) -> Option<DVec3> {
+    let upper_arm = chain.origins[2].translation - chain.origins[1].translation;
+    (chain.axes[0].dot(upper_arm).abs() <= 8.0 * f64::EPSILON * upper_arm.length())
+        .then(|| chain.origins[0].transform_vector(DVec3::Z))
 }
 
 type NamedJoint<'d> = (Element<'d>, String);
@@ -105,13 +149,7 @@ fn find_unique<'d>(
     joints: &[NamedJoint<'d>],
     name: &str,
 ) -> Result<Option<Element<'d>>, ParameterError> {
-    let mut matches = joints.iter().filter(|(joint, n)| {
-        n == name
-            && matches!(
-                joint.attribute_value("type"),
-                Some("revolute" | "continuous")
-            )
-    });
+    let mut matches = joints.iter().filter(|(_, n)| n == name);
     let joint = matches.next().map(|(element, _)| *element);
     if matches.next().is_some() {
         return Err(XmlProcessingError(format!(

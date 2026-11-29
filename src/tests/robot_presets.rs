@@ -50,7 +50,7 @@ fn vector(attribute: &str) -> DVec3 {
 
 // Return the base-to-tip transform in the fixture XML at the given joint angles,
 // independently of OPW geometry and the solver's joint-offset/sign conventions.
-pub(super) fn urdf_forward(xml: &str, base: &str, tip: &str, angles: &[f64]) -> DMat4 {
+fn urdf_forward(xml: &str, base: &str, tip: &str, angles: &Joints) -> DMat4 {
     let xml = xml.replace("${prefix}", "");
     let package = parser::parse(&xml).expect("valid fixture XML");
     let robot = package
@@ -130,15 +130,11 @@ pub(super) fn urdf_forward(xml: &str, base: &str, tip: &str, angles: &[f64]) -> 
             other => panic!("unsupported fixture joint type {other}"),
         }
     }
-    assert_eq!(
-        angle_index,
-        angles.len(),
-        "wrong number of rotary joint angles"
-    );
+    assert_eq!(angle_index, 6, "expected six revolute joints");
     transform
 }
 
-pub(super) fn assert_pose_matches_urdf(actual: Pose, expected: DMat4, angles: &Joints) {
+fn assert_pose_matches_urdf(actual: Pose, expected: DMat4, angles: &Joints) {
     let position_error = actual
         .translation
         .distance(expected.transform_point3(DVec3::ZERO));

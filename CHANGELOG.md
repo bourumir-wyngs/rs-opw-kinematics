@@ -34,16 +34,11 @@ All notable changes to this project will be documented in this file.
   presets against published OPW YAML, and verify rejection of three
   incompatible models.
 
-### Changed
-
-- Route `from_urdf`, `from_urdf_file`, and the URDF extractor CLI through the
-  chain reader. The first and last rotary joint names select the endpoints.
-  Fixed adapters between them contribute their full translation and rotation.
-  The file loader keeps its concrete `OPWKinematics` result and uses the
-  inferred joint offsets and endpoint frames. `UrdfChain::from_joint_names`
-  exposes the same imported model for XML in memory.
-
 ### Fixed
+
+- Include intermediate fixed-joint transforms when extracting OPW parameters
+  through the legacy name-based URDF entry points. The first and last rotary
+  joint names select the path used by the chain reader.
 
 - Preserve the previous J1 angle during inverse continuation at the imported
   Pilz PRBT's straight-up pose. Frame rotation roundoff could turn a zero
