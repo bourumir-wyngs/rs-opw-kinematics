@@ -70,12 +70,14 @@ fn test_extraction_with_only_five_joints() {
     let parameters = urdf::from_urdf(xml.to_string(), &None)
         .expect("a five-joint URDF should be extracted as a 5-DOF robot");
 
-    assert_dimensions(
-        &parameters,
-        [0.15, -0.1, 0.0, 0.45, 0.6, 0.615, 0.0],
-        "five_dof",
-    );
+    assert_eq!(parameters.a1, 0.15);
+    assert!((parameters.a2 + 0.1).abs() < 1e-12);
+    assert_eq!(parameters.b, 0.0);
+    assert_eq!(parameters.c1, 0.45);
+    assert!((parameters.c2 - 0.6).abs() < 1e-12);
+    assert_eq!(parameters.c3, 0.615);
     assert_eq!(parameters.dof, 5);
+    assert_eq!(parameters.c4, 0.0);
     assert_eq!(parameters.sign_corrections, [1, 1, -1, -1, -1, 0]);
     assert_eq!(parameters.from, [-1.0, -1.1, -1.2, -1.3, -1.4, 0.0]);
     assert_eq!(parameters.to, [1.0, 1.1, 1.2, 1.3, 1.4, 0.0]);
@@ -107,11 +109,13 @@ fn test_extraction_m10ia() {
     // opw_kinematics_joint_offsets: [0.0, 0.0, deg(-90.0), 0.0, 0.0, deg(180.0)]
     // opw_kinematics_joint_sign_corrections: [1, 1, -1, -1, -1, -1]
 
-    assert_dimensions(
-        &opw_parameters,
-        [0.15, -0.2, 0.0, 0.45, 0.6, 0.64, 0.1],
-        "M-10iA",
-    );
+    assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
+    assert!((opw_parameters.a2 + 0.2).abs() < 1e-12);
+    assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
+    assert_eq!(opw_parameters.c1, 0.45, "c1 parameter mismatch");
+    assert!((opw_parameters.c2 - 0.6).abs() < 1e-12);
+    assert_eq!(opw_parameters.c3, 0.64, "c3 parameter mismatch");
+    assert!((opw_parameters.c4 - 0.1).abs() < 1e-12);
 
     let expected_sign_corrections: [i32; 6] = [1, 1, -1, -1, -1, -1];
     let expected_from: Joints = [-3.14, -1.57, -3.14, -3.31, -3.31, -6.28];
@@ -153,11 +157,13 @@ fn test_extraction_lrmate200ib() {
     // opw_kinematics_joint_offsets: [0.0, 0.0, deg(-90.0), 0.0, 0.0, deg(180.0)]
     // opw_kinematics_joint_sign_corrections: [1, 1, -1, -1, -1, -1]
 
-    assert_dimensions(
-        &opw_parameters,
-        [0.15, -0.075, 0.0, 0.35, 0.25, 0.29, 0.08],
-        "LR Mate 200iB",
-    );
+    assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
+    assert!((opw_parameters.a2 + 0.075).abs() < 1e-12);
+    assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
+    assert_eq!(opw_parameters.c1, 0.35, "c1 parameter mismatch");
+    assert_eq!(opw_parameters.c2, 0.25, "c2 parameter mismatch");
+    assert!((opw_parameters.c3 - 0.290).abs() < 1e-12);
+    assert!((opw_parameters.c4 - 0.08).abs() < 1e-12);
 
     let expected_sign_corrections: [i32; 6] = [1, 1, -1, -1, -1, -1];
     let expected_from: Joints = [-2.7925, -0.5759, -2.6145, -3.3161, -2.0943, -6.2831];
@@ -235,36 +241,23 @@ fn test_extraction_m6ib() {
     //  c3: 0.615
     //  c4: 0.10
 
-    assert_dimensions(
-        &opw_parameters,
-        [0.15, -0.1, 0.0, 0.45, 0.6, 0.615, 0.1],
-        "M-6iB",
-    );
-}
-
-fn assert_dimensions(actual: &URDFParameters, expected: [f64; 7], model: &str) {
-    // Deriving lengths from composed transforms adds floating-point roundoff.
-    let dimensions = [
-        actual.a1, actual.a2, actual.b, actual.c1, actual.c2, actual.c3, actual.c4,
-    ];
-    for ((name, value), expected) in ["a1", "a2", "b", "c1", "c2", "c3", "c4"]
-        .into_iter()
-        .zip(dimensions)
-        .zip(expected)
-    {
-        assert!(
-            (value - expected).abs() < 1e-12,
-            "{model} {name}: got {value}, expected {expected}"
-        );
-    }
+    assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
+    assert!((opw_parameters.a2 + 0.10).abs() < 1e-12);
+    assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
+    assert_eq!(opw_parameters.c1, 0.45, "c1 parameter mismatch");
+    assert!((opw_parameters.c2 - 0.6).abs() < 1e-12);
+    assert_eq!(opw_parameters.c3, 0.615, "c3 parameter mismatch");
+    assert!((opw_parameters.c4 - 0.10).abs() < 1e-12);
 }
 
 fn assert_parameter_extraction(yaml: Parameters, urdf: URDFParameters, robot: &str) {
-    assert_dimensions(
-        &urdf,
-        [yaml.a1, yaml.a2, yaml.b, yaml.c1, yaml.c2, yaml.c3, yaml.c4],
-        robot,
-    );
+    assert_eq!(urdf.a1, yaml.a1, "a1 parameter mismatch for {}", robot);
+    assert!((urdf.a2 - yaml.a2).abs() < 1e-12, "{robot} a2");
+    assert_eq!(urdf.b, yaml.b, "b parameter mismatch for {}", robot);
+    assert_eq!(urdf.c1, yaml.c1, "c1 parameter mismatch for {}", robot);
+    assert!((urdf.c2 - yaml.c2).abs() < 1e-12, "{robot} c2");
+    assert!((urdf.c3 - yaml.c3).abs() < 1e-12, "{robot} c3");
+    assert!((urdf.c4 - yaml.c4).abs() < 1e-12, "{robot} c4");
 }
 
 #[test]

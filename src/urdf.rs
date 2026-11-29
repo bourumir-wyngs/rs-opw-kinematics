@@ -934,13 +934,13 @@ mod tests {
         let opw_parameters =
             from_urdf(xml.to_string(), &Some(joints)).expect("Failed to parse parameters");
 
-        let p = opw_parameters;
-        for (actual, expected) in [p.a1, p.a2, p.b, p.c1, p.c2, p.c3, p.c4]
-            .into_iter()
-            .zip([0.15, -0.10, 0.0, 0.45, 0.6, 0.615, 0.10])
-        {
-            assert!((actual - expected).abs() < 1e-12, "{actual} vs {expected}");
-        }
+        assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
+        assert!((opw_parameters.a2 + 0.10).abs() < 1e-12);
+        assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
+        assert_eq!(opw_parameters.c1, 0.45, "c1 parameter mismatch");
+        assert!((opw_parameters.c2 - 0.6).abs() < 1e-12);
+        assert_eq!(opw_parameters.c3, 0.615, "c3 parameter mismatch");
+        assert!((opw_parameters.c4 - 0.10).abs() < 1e-12);
     }
 
     #[test]
