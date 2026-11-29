@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Re-export `load_trimesh` at the crate root for loading collision meshes.
+  It uses the `rs-read-trimesh` feature included in the default `allow_filesystem`
+  feature, so applications can load meshes without declaring a separate mesh-loader dependency.
 - Import six-axis OPW arms from expanded URDF 1.0 with `urdf::from_urdf_chain`.
   Select the base and tip by link name. The reader composes fixed joints
   anywhere along that path, including adapters between moving joints, and

@@ -54,6 +54,13 @@
 /// `rs_opw_kinematics::glam::DVec3`, to avoid type mismatches with another `glam` version.
 pub use glam;
 
+/// Loads and scales a triangle mesh using the crate's compatible Parry backend.
+///
+/// Available with the `rs-read-trimesh` feature, which is included in the default
+/// `allow_filesystem` feature.
+#[cfg(feature = "rs-read-trimesh")]
+pub use rs_read_trimesh::load_trimesh;
+
 pub mod parameters;
 pub mod parameters_robots;
 

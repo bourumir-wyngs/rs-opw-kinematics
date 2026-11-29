@@ -92,9 +92,11 @@ Since version 1.8.10, the "previous" angles can be very large (including negativ
 For 6 DOF, both `inverse` and `inverse_continuing` recover wrist singularities without
 shifting the requested Cartesian position. In OPW model coordinates, after applying
 joint signs and offsets, the target fixes J4 + J6 at J5 = 0° and J4 - J6 at J5 = ±180°.
-Continuation splits the required correction equally between J4 and J6,
-using the previous values as a reference. Those values may need to change to reach the
-target pose. Plain `inverse` uses constraint centers, or zeros when unconstrained.
+Without joint constraints, continuation splits the required correction equally between J4 and J6,
+using the previous values as a reference. With constraints, it selects a feasible pair
+according to the joint limits and the preference for previous angles or constraint centers.
+Those values may need to change to reach the target pose. Plain `inverse` uses
+constraint centers, or zeros when unconstrained.
 Small, resolvable nonzero J5 bends retain their individual wrist angles.
 
 For 5 DOF, J6 stays fixed and J4 is free at a wrist pole. When constraints are
@@ -154,11 +156,13 @@ Robot poses where any of the joints are outside
 the specified constraint range are not included in the returned list of solutions. It is also possible to
 influence the sorting of the result list by giving some preference to the center of constraints.
 
-Constraints are specified by providing two angles, _from_ and to, for every _joint_. If _from_ < _to_, the valid range
-spans between from and to. If _from_ > _to_, the valid range spans over the 0&deg;, wrapping around. For instance,
+Constraints are specified by providing two angles, _from_ and _to_, for every joint. If _from_ < _to_, the valid range
+spans between the endpoints, with turn handling described below. If _from_ > _to_, the valid range follows
+increasing angles from _from_ to _to_ modulo 360&deg;. For instance,
 if _from_ = 5&deg; and _to_ = 15&deg;, values 6&deg;, 8&deg;, and 11&deg; are valid, while values like 90&deg;, and
 180&deg; are not. If _from_ = 15&deg; and _to_ = 5&deg; (the opposite), values 16&deg;, 17&deg;, 100&deg;, 180&deg;,
 359&deg;, 0&deg;, 1&deg;, 3&deg;, 4&deg; are valid, while 6&deg;, 8&deg;, and 11&deg; are not.
+This arc does not always cross zero: `170°..=-170°` crosses 180° and excludes 0°.
 
 An ordered range wider than 360° sets inclusive **absolute travel limits** for that joint.
 For example, J6 limits of `-540°..=540°` allow `190°` and reject `550°`, although both
@@ -262,12 +266,8 @@ println!("TCP z = {:.3}", pose.translation.z);
   is provided by `allow_filesystem`, which remains enabled by default.
 - Replace `read_trimesh::load_trimesh_from_ply(path)` and
   `read_trimesh::load_trimesh_from_stl(path)` with
-  `rs_read_trimesh::load_trimesh(path, 1.0)` and handle its `Result`.
-  Add `rs-read-trimesh` as a direct dependency with the matching Parry backend:
-
-```toml
-rs-read-trimesh = { version = "=2.0.10", default-features = false, features = ["use-parry-27"] }
-```
+  `rs_opw_kinematics::load_trimesh(path, 1.0)` and handle its `Result`.
+  This re-export is available since 3.1.0 through the default `allow_filesystem` feature.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full list of changes.
 
@@ -431,9 +431,11 @@ end-effector pose and orientation. This can be expressed as:
 
 J₃ = J₃' + s * J₂
 
-The scaling factor `s` determines how much influence J₂ has on J₃. A scaling
-factor of 1.0 compensates the driven J₂ motion so that, with J₃ and the other
-joints held fixed, moving J₂ does not change the end-effector orientation.
+The scaling factor `s` determines how much influence J₂ has on J₃. When J₂ and J₃
+have matching sign corrections, a factor of 1.0 compensates the driven J₂ motion
+so that, with J₃ and the other joints held fixed, moving J₂ does not change the
+end-effector orientation. With opposite sign corrections, use -1.0 for this
+compensation, as with `Parameters::fanuc_lrmate200ib()`.
 
 See [Parallelogram](https://docs.rs/rs-opw-kinematics/latest/rs_opw_kinematics/parallelogram/struct.Parallelogram.html) and [example](examples/parallelogram.rs).
 
@@ -443,7 +445,7 @@ The new class
 combines kinematics and collision checking. It implements the
 [Kinematics](https://docs.rs/rs-opw-kinematics/latest/rs_opw_kinematics/kinematic_traits/trait.Kinematics.html) trait,
 providing both forward and inverse kinematic solutions. During inverse kinematics, any colliding poses are excluded
-from the solution list.
+from the solution list (adjacent links always touch so they are excluded from the check).
 
 For collision avoidance, you need to supply meshes for robot joints and, optionally, for the base, tool,
 and environment objects.
@@ -466,11 +468,8 @@ The code below demonstrates how to create this structure, complete with tool,
 base, and constraints (see also [example](examples/complete_visible_robot.rs)):
 
 It uses the default features and loads meshes from a local checkout of this repository.
-Add the mesh loader as a direct dependency:
-
-```toml
-rs-read-trimesh = { version = "=2.0.10", default-features = false, features = ["use-parry-27"] }
-```
+Since 3.1.0, `load_trimesh` is re-exported by this crate through the default
+`allow_filesystem` feature.
 
 ```rust
 use rs_opw_kinematics::glam::{DVec3, Vec3};
@@ -482,7 +481,7 @@ use rs_opw_kinematics::kinematic_traits::{Pose, J_BASE, J2, J3, J4, J6, J_TOOL};
 use rs_opw_kinematics::kinematics_with_shape::KinematicsWithShape;
 use rs_opw_kinematics::parameters::opw_kinematics::Parameters;
 use rs_opw_kinematics::pose::Pose32;
-use rs_read_trimesh::load_trimesh; // loads .stl, .ply, .obj and .dae. Supports scaling. 
+use rs_opw_kinematics::load_trimesh; // loads .stl, .ply, .obj and .dae. Supports scaling.
 
 /// Create the sample robot we will visualize. This function creates
 /// Stäubli RX160, using its parameter set.

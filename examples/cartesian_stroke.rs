@@ -17,11 +17,11 @@ use {
     rs_opw_kinematics::glam::{DQuat, DVec3, EulerRot, Vec3},
     rs_opw_kinematics::kinematic_traits::{J_BASE, J_TOOL, J2, J3, J4, J6, Pose},
     rs_opw_kinematics::kinematics_with_shape::KinematicsWithShape,
+    rs_opw_kinematics::load_trimesh,
     rs_opw_kinematics::parameters::opw_kinematics::Parameters,
     rs_opw_kinematics::pose::Pose32,
     rs_opw_kinematics::rrt::RRTPlanner,
     rs_opw_kinematics::utils,
-    rs_read_trimesh::load_trimesh,
     std::time::Instant,
     std::vec::Vec,
 };
