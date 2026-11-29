@@ -23,6 +23,7 @@ pub(super) fn extract_geometry(
     origins: &[Pose; 6],
     axes: &[DVec3; 6],
     tip: Pose,
+    legacy_base_convention: bool,
 ) -> Result<(Parameters, Pose, Pose), ParameterError> {
     let mut axis_residual = 0.0_f64;
     for (relation, error) in [
@@ -76,7 +77,18 @@ pub(super) fn extract_geometry(
 
     // OPW's Y axis is parallel to the two arm hinges. Their origin locations
     // along Y are arbitrary, so only their X and Z coordinates locate them.
-    let (z, sign1) = orient_axis(axes[0], points[2] - points[1]);
+    // A horizontal upper arm leaves both directions of the base axis equally
+    // valid. Use the J1 frame's positive Z in that case (e.g. KUKA's negative-Z
+    // joint axis) so a rotated mount still gives the same signed link dimensions.
+    let shoulder_to_elbow = points[2] - points[1];
+    let z_reference = if legacy_base_convention
+        && axes[0].dot(shoulder_to_elbow).abs() <= 8.0 * f64::EPSILON * shoulder_to_elbow.length()
+    {
+        origins[0].transform_vector(DVec3::Z)
+    } else {
+        shoulder_to_elbow
+    };
+    let (z, sign1) = orient_axis(axes[0], z_reference);
     let (x, _) = orient_axis(axes[1].cross(z).normalize(), center - points[2]);
     let y = z.cross(x);
     let basis = DMat3::from_cols(x, y, z);

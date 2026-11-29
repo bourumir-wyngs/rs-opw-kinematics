@@ -4,7 +4,6 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 fn main() {
     use clap::Parser;
     use rs_opw_kinematics::constraints::BY_PREV;
-    use rs_opw_kinematics::kinematic_traits::JOINTS_AT_ZERO;
     use rs_opw_kinematics::urdf;
     use std::fs::File;
     use std::io::{self, Read};
@@ -46,12 +45,14 @@ fn main() {
 
     if let Some(file_name) = cli.file {
         match read_file(&file_name) {
-            Ok(content) => match urdf::from_urdf(content, &None) {
-                Ok(opw) => {
+            Ok(content) => match urdf::UrdfChain::from_joint_names(&content, None)
+                .and_then(|chain| Ok((chain.parameters, chain.constraints(BY_PREV)?)))
+            {
+                Ok((parameters, constraints)) => {
                     println!(
                         "OPW parameters:\n{}\nJoint limits:\n{}",
-                        &opw.parameters(&JOINTS_AT_ZERO).to_yaml(),
-                        opw.constraints(BY_PREV).to_yaml()
+                        parameters.to_yaml(),
+                        constraints.to_yaml()
                     );
                 }
                 Err(e) => println!("Error: {}", e),

@@ -5,16 +5,16 @@ extern crate sxd_document;
 mod chain;
 mod chain_xml;
 mod geometry;
+mod named;
 
 pub use chain::{UrdfChain, UrdfJointLimit, from_urdf_chain};
 
 use crate::constraints::{BY_PREV, Constraints};
-use crate::kinematic_traits::{JOINTS_AT_ZERO, Joints};
+use crate::kinematic_traits::Joints;
 use crate::kinematics_impl::OPWKinematics;
 use crate::parameter_error::ParameterError;
 use crate::parameters::opw_kinematics::Parameters;
 use crate::simplify_joint_name::preprocess_joint_name;
-use regex::Regex;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::error::Error;
@@ -23,30 +23,18 @@ use std::io;
 use std::path::Path;
 use sxd_document::{QName, dom, parser};
 
-/// Simplified reading from URDF file. This function assumes sorting of results by closest to
-/// previous (BY_PREV) and no joint offsets (zero offsets). URDF file is expected in the input
-/// but XACRO file may also work. Robot joints must be named joint1 to joint6 in the file
-/// (or joint1 through joint5 for the zero-`c4` 5-DOF fallback)
-/// (as macro prefix, underscore and non-word chars is dropped, it can also be something like
-/// `${prefix}JOINT_1`). It may be more than one robot described in URDF file but they must all
-/// be identical.
+/// Loads a robot from a URDF file. The parent of the first named rotary joint
+/// and the child of the last one define the base and tip. Fixed adapters between
+/// them, inferred joint offsets, and both endpoint frames are included.
+/// Uses [`BY_PREV`] to sort continuing inverse solutions.
 ///
-/// # Parameters
-/// - `path`: the location of URDF or XACRO file to load from.
+/// See [`UrdfChain::from_joint_names`] for name matching and the five-axis fallback.
+/// Use [`from_urdf_chain`] to include a mount or tool outside those endpoints.
 ///
-/// # Returns
-/// - Returns `Ok(OPWKinematics)` with kinematic parameters extracted from the specified
-///   URDF file, including constraints as defined there.
-///
-/// # Example
 /// ```
-/// let kinematics = rs_opw_kinematics::urdf::from_urdf_file("src/tests/data/fanuc/m6ib_macro.xacro");
-/// println!("{:?}", kinematics.unwrap());
+/// let robot = rs_opw_kinematics::urdf::from_urdf_file("src/tests/data/fanuc/m6ib_macro.xacro")?;
+/// # Ok::<(), rs_opw_kinematics::parameter_error::ParameterError>(())
 /// ```
-///
-/// # Errors
-/// - Returns an error if the file cannot be found, is not accessible, or is incorrectly
-///   formatted as URDF/XACRO.
 pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, ParameterError> {
     let xml_content = read_to_string(path).map_err(|e| {
         ParameterError::IoError(io::Error::other(format!(
@@ -54,56 +42,52 @@ pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, Paramete
         )))
     })?;
 
-    let opw_parameters = from_urdf(xml_content, &None)?;
-
-    Ok(opw_parameters.to_robot(BY_PREV, &JOINTS_AT_ZERO))
+    let chain = UrdfChain::from_joint_names(&xml_content, None)?;
+    let robot = OPWKinematics::new_with_constraints(chain.parameters, chain.constraints(BY_PREV)?);
+    Ok(robot.with_urdf_frames(chain.base, chain.tool))
 }
 
-/// Parses URDF XML content to construct OPW kinematics parameters for a robot.
-/// This function provides detailed error handling through the `ParameterError` type,
-/// and returns intermediate type from where both Parameters and Constraints can be taken
-/// and inspected or modified if so required.
+/// Extracts OPW dimensions, joint signs and limits using the chain reader.
+/// The first and last joint names select the endpoints. Joints in between are
+/// determined by their parent and child links, including any fixed adapters.
 ///
-/// # Parameters
-/// - `xml_content`: A `String` containing the XML data of the URDF file.
-/// - `joint_names`: An optional array containing joint names. This may be required if
-///   names do not follow typical naming convention, or there are multiple
-///   robots defined in URDF.
-///   A robot containing exactly five joint definitions is treated as 5-DOF when no
-///   matching sixth joint exists, with `c4` assumed to be zero.
+/// The legacy parameter record is expressed in OPW coordinates and its
+/// `parameters` and `to_robot` methods take caller-supplied offsets.
+/// Use [`UrdfChain::from_joint_names`] to also retain the inferred offsets
+/// and the transforms from the selected base to the OPW base and flange to tip.
 ///
-/// # Returns
-/// - Returns a `Result<URDFParameters, ParameterError>`. On success, it contains the OPW kinematics
-///   configuration for the robot. On failure, it returns a detailed error.
-///   Ust to_robot method to convert OpwParameters directly to the robot instance.
-///
-/// # Example showing full control over how the inverse kinematics solver is constructed:
 /// ```
-/// use std::f64::consts::PI;
-/// use rs_opw_kinematics::constraints::BY_PREV;
-/// use rs_opw_kinematics::kinematic_traits::{Joints, JOINTS_AT_ZERO, Kinematics};
-/// use rs_opw_kinematics::kinematics_impl::OPWKinematics;
 /// use rs_opw_kinematics::urdf::from_urdf;
-/// // Exactly this string would fail. Working URDF fragment would be too long for this example.
-/// let xml_data = String::from("<robot><joint ...></joint></robot>");
-///
-/// // Let's assume the joint names have prefix and the joints are zero base numbered.
-/// let joints = ["lf_joint_0", "lf_joint_1", "lf_joint_2", "lf_joint_3", "lf_joint_4", "lf_joint_5"];
-/// let offsets = [ 0., PI, 0., 0.,0.,0.];
-/// let opw_params = from_urdf(xml_data, &Some(joints));
-/// match opw_params {
-///     Ok(opw_params) => {
-///         println!("Building the IK solver {:?}", opw_params);
-///         let parameters = opw_params.parameters(&JOINTS_AT_ZERO); // Zero joint offsets
-///         let constraints =opw_params.constraints(BY_PREV);
-///         let robot = OPWKinematics::new_with_constraints(parameters, constraints);
-///         // let joints = robot.inverse( ... )    
-///
-///     }
-///     Err(e) => println!("Error processing URDF: {}", e),
-/// }
+/// let xml = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/data/abb/irb120_3_58.urdf"));
+/// let arm = from_urdf(xml.to_owned(), &None)?;
+/// assert_eq!(arm.dof, 6);
+/// # Ok::<(), rs_opw_kinematics::parameter_error::ParameterError>(())
 /// ```
 pub fn from_urdf(
+    xml_content: String,
+    joint_names: &Option<[&str; 6]>,
+) -> Result<URDFParameters, ParameterError> {
+    let chain = UrdfChain::from_joint_names(&xml_content, *joint_names)?;
+    let p = chain.parameters;
+    let limits = chain.constraints(BY_PREV)?;
+    Ok(URDFParameters {
+        a1: p.a1,
+        a2: p.a2,
+        b: p.b,
+        c1: p.c1,
+        c2: p.c2,
+        c3: p.c3,
+        c4: p.c4,
+        sign_corrections: p.sign_corrections,
+        from: limits.from,
+        to: limits.to,
+        dof: p.dof,
+    })
+}
+
+/// Original per-joint extractor retained for reference. Public readers use the chain importer.
+#[allow(dead_code)]
+fn from_urdf_legacy(
     xml_content: String,
     joint_names: &Option<[&str; 6]>,
 ) -> Result<URDFParameters, ParameterError> {
@@ -314,7 +298,7 @@ fn parse_finite_xml_number(value: &str, field: &str) -> Result<f64, Box<dyn Erro
     Ok(parsed)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum UrdfAngle {
     Radians(f64),
     Degrees(f64),
@@ -375,28 +359,21 @@ fn bounded_solver_limits(lower: UrdfAngle, upper: UrdfAngle) -> (f64, f64) {
 }
 
 fn parse_angle(attr_value: &str) -> Result<UrdfAngle, ParameterError> {
-    // Regular expression to match the ${radians(<number>)} format that is common in xacro
-    let re = Regex::new(r"^\$\{radians\((-?\d+(\.\d+)?)\)\}$")
-        .map_err(|_| ParameterError::ParseError("Invalid regex pattern".to_string()))?;
-
-    // Check if the input matches the special format
-    let angle = if let Some(caps) = re.captures(attr_value) {
-        let degrees_str = caps
-            .get(1)
-            .ok_or(ParameterError::WrongAngle(
-                format!("Bad representation: {}", attr_value).to_string(),
-            ))?
-            .as_str();
-        let degrees: f64 = degrees_str
-            .parse()
-            .map_err(|_| ParameterError::WrongAngle(attr_value.to_string()))?;
-        UrdfAngle::Degrees(degrees)
+    // ROS-Industrial Xacro files commonly express position bounds as ${radians(90)}.
+    let angle = if let Some(value) = attr_value
+        .strip_prefix("${radians(")
+        .and_then(|s| s.strip_suffix(")}"))
+    {
+        UrdfAngle::Degrees(
+            value
+                .parse()
+                .map_err(|_| ParameterError::WrongAngle(attr_value.into()))?,
+        )
     } else {
-        // Try to parse the input as a plain number in that case it is in radians
         UrdfAngle::Radians(
             attr_value
                 .parse()
-                .map_err(|_| ParameterError::WrongAngle(attr_value.to_string()))?,
+                .map_err(|_| ParameterError::WrongAngle(attr_value.into()))?,
         )
     };
 
@@ -495,10 +472,8 @@ fn convert_to_map(joints: Vec<JointData>) -> Result<HashMap<String, JointData>, 
     Ok(map)
 }
 
-/// OPW parameters as extrancted from URDF file, including constraints
-/// (joint offsets are not directly defined in URDF). This structure
-/// can provide robot parameters, constraints and sign corrections,
-/// or alterntively can be converted to the robot directly.
+/// OPW dimensions, joint directions and solver limits for legacy parameter exports.
+/// Use [`UrdfChain`] for the inferred joint offsets and endpoint transforms.
 #[derive(Default, Debug, Clone, Copy)]
 pub struct URDFParameters {
     pub a1: f64,
@@ -521,19 +496,8 @@ impl URDFParameters {
     /// Panics if any joint offset is non-finite or outside ±2π radians (±360°).
     pub fn to_robot(self, sorting_weight: f64, offsets: &Joints) -> OPWKinematics {
         OPWKinematics::new_with_constraints(
-            Parameters {
-                a1: self.a1,
-                a2: self.a2,
-                b: self.b,
-                c1: self.c1,
-                c2: self.c2,
-                c3: self.c3,
-                c4: self.c4,
-                sign_corrections: self.sign_corrections,
-                offsets: *offsets,
-                dof: self.dof,
-            },
-            Constraints::new(self.from, self.to, sorting_weight),
+            self.parameters(offsets),
+            self.constraints(sorting_weight),
         )
     }
 
@@ -928,13 +892,13 @@ mod tests {
         let opw_parameters =
             from_urdf(xml.to_string(), &Some(joints)).expect("Failed to parse parameters");
 
-        assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
-        assert_eq!(opw_parameters.a2, -0.10, "a2 parameter mismatch");
-        assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
-        assert_eq!(opw_parameters.c1, 0.45, "c1 parameter mismatch");
-        assert_eq!(opw_parameters.c2, 0.6, "c2 parameter mismatch");
-        assert_eq!(opw_parameters.c3, 0.615, "c3 parameter mismatch");
-        assert_eq!(opw_parameters.c4, 0.10, "c4 parameter mismatch");
+        let p = opw_parameters;
+        for (actual, expected) in [p.a1, p.a2, p.b, p.c1, p.c2, p.c3, p.c4]
+            .into_iter()
+            .zip([0.15, -0.10, 0.0, 0.45, 0.6, 0.615, 0.10])
+        {
+            assert!((actual - expected).abs() < 1e-12, "{actual} vs {expected}");
+        }
     }
 
     #[test]

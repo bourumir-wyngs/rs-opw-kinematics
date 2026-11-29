@@ -1,5 +1,6 @@
 #![allow(clippy::approx_constant)]
 
+use super::robot_presets::{assert_pose_matches_urdf, urdf_forward};
 use crate::kinematic_traits::Joints;
 use crate::parameters::opw_kinematics::Parameters;
 use crate::urdf;
@@ -70,14 +71,12 @@ fn test_extraction_with_only_five_joints() {
     let parameters = urdf::from_urdf(xml.to_string(), &None)
         .expect("a five-joint URDF should be extracted as a 5-DOF robot");
 
-    assert_eq!(parameters.a1, 0.15);
-    assert_eq!(parameters.a2, -0.1);
-    assert_eq!(parameters.b, 0.0);
-    assert_eq!(parameters.c1, 0.45);
-    assert_eq!(parameters.c2, 0.6);
-    assert_eq!(parameters.c3, 0.615);
+    assert_dimensions(
+        &parameters,
+        [0.15, -0.1, 0.0, 0.45, 0.6, 0.615, 0.0],
+        "five_dof",
+    );
     assert_eq!(parameters.dof, 5);
-    assert_eq!(parameters.c4, 0.0);
     assert_eq!(parameters.sign_corrections, [1, 1, -1, -1, -1, 0]);
     assert_eq!(parameters.from, [-1.0, -1.1, -1.2, -1.3, -1.4, 0.0]);
     assert_eq!(parameters.to, [1.0, 1.1, 1.2, 1.3, 1.4, 0.0]);
@@ -109,13 +108,11 @@ fn test_extraction_m10ia() {
     // opw_kinematics_joint_offsets: [0.0, 0.0, deg(-90.0), 0.0, 0.0, deg(180.0)]
     // opw_kinematics_joint_sign_corrections: [1, 1, -1, -1, -1, -1]
 
-    assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
-    assert_eq!(opw_parameters.a2, -0.2, "a2 parameter mismatch");
-    assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
-    assert_eq!(opw_parameters.c1, 0.45, "c1 parameter mismatch");
-    assert_eq!(opw_parameters.c2, 0.6, "c2 parameter mismatch");
-    assert_eq!(opw_parameters.c3, 0.64, "c3 parameter mismatch");
-    assert_eq!(opw_parameters.c4, 0.1, "c4 parameter mismatch");
+    assert_dimensions(
+        &opw_parameters,
+        [0.15, -0.2, 0.0, 0.45, 0.6, 0.64, 0.1],
+        "M-10iA",
+    );
 
     let expected_sign_corrections: [i32; 6] = [1, 1, -1, -1, -1, -1];
     let expected_from: Joints = [-3.14, -1.57, -3.14, -3.31, -3.31, -6.28];
@@ -157,13 +154,11 @@ fn test_extraction_lrmate200ib() {
     // opw_kinematics_joint_offsets: [0.0, 0.0, deg(-90.0), 0.0, 0.0, deg(180.0)]
     // opw_kinematics_joint_sign_corrections: [1, 1, -1, -1, -1, -1]
 
-    assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
-    assert_eq!(opw_parameters.a2, -0.075, "a2 parameter mismatch");
-    assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
-    assert_eq!(opw_parameters.c1, 0.35, "c1 parameter mismatch");
-    assert_eq!(opw_parameters.c2, 0.25, "c2 parameter mismatch");
-    assert_eq!(opw_parameters.c3, 0.290, "c3 parameter mismatch");
-    assert_eq!(opw_parameters.c4, 0.08, "c4 parameter mismatch");
+    assert_dimensions(
+        &opw_parameters,
+        [0.15, -0.075, 0.0, 0.35, 0.25, 0.29, 0.08],
+        "LR Mate 200iB",
+    );
 
     let expected_sign_corrections: [i32; 6] = [1, 1, -1, -1, -1, -1];
     let expected_from: Joints = [-2.7925, -0.5759, -2.6145, -3.3161, -2.0943, -6.2831];
@@ -241,23 +236,36 @@ fn test_extraction_m6ib() {
     //  c3: 0.615
     //  c4: 0.10
 
-    assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
-    assert_eq!(opw_parameters.a2, -0.10, "a2 parameter mismatch");
-    assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
-    assert_eq!(opw_parameters.c1, 0.45, "c1 parameter mismatch");
-    assert_eq!(opw_parameters.c2, 0.6, "c2 parameter mismatch");
-    assert_eq!(opw_parameters.c3, 0.615, "c3 parameter mismatch");
-    assert_eq!(opw_parameters.c4, 0.10, "c4 parameter mismatch");
+    assert_dimensions(
+        &opw_parameters,
+        [0.15, -0.1, 0.0, 0.45, 0.6, 0.615, 0.1],
+        "M-6iB",
+    );
+}
+
+fn assert_dimensions(actual: &URDFParameters, expected: [f64; 7], model: &str) {
+    // Deriving lengths from composed transforms adds floating-point roundoff.
+    let dimensions = [
+        actual.a1, actual.a2, actual.b, actual.c1, actual.c2, actual.c3, actual.c4,
+    ];
+    for ((name, value), expected) in ["a1", "a2", "b", "c1", "c2", "c3", "c4"]
+        .into_iter()
+        .zip(dimensions)
+        .zip(expected)
+    {
+        assert!(
+            (value - expected).abs() < 1e-12,
+            "{model} {name}: got {value}, expected {expected}"
+        );
+    }
 }
 
 fn assert_parameter_extraction(yaml: Parameters, urdf: URDFParameters, robot: &str) {
-    assert_eq!(urdf.a1, yaml.a1, "a1 parameter mismatch for {}", robot);
-    assert_eq!(urdf.a2, yaml.a2, "a2 parameter mismatch for {}", robot);
-    assert_eq!(urdf.b, yaml.b, "b parameter mismatch for {}", robot);
-    assert_eq!(urdf.c1, yaml.c1, "c1 parameter mismatch for {}", robot);
-    assert_eq!(urdf.c2, yaml.c2, "c2 parameter mismatch for {}", robot);
-    assert_eq!(urdf.c3, yaml.c3, "c3 parameter mismatch for {}", robot);
-    assert_eq!(urdf.c4, yaml.c4, "c4 parameter mismatch for {}", robot);
+    assert_dimensions(
+        &urdf,
+        [yaml.a1, yaml.a2, yaml.b, yaml.c1, yaml.c2, yaml.c3, yaml.c4],
+        robot,
+    );
 }
 
 #[test]
@@ -317,6 +325,214 @@ fn test_extraction_m20ia() {
 }
 
 const ABB_CHAIN: &str = include_str!("data/abb/irb120_3_58.urdf");
+
+fn read_file_robot(xml: &str, name: &str) -> crate::kinematics_impl::OPWKinematics {
+    use std::io::Write;
+
+    let path = std::env::temp_dir().join(format!("rs-opw-{name}-{}.urdf", std::process::id()));
+    std::fs::File::create_new(&path)
+        .unwrap()
+        .write_all(xml.as_bytes())
+        .unwrap();
+    let result = urdf::from_urdf_file(&path);
+    std::fs::remove_file(path).unwrap();
+    result.unwrap()
+}
+
+#[test]
+fn file_reader_matches_explicit_chain_with_fixed_adapter() {
+    use crate::constraints::BY_PREV;
+    use crate::kinematic_traits::Kinematics;
+    use crate::utils::assert_pose_eq;
+
+    // J1's origin exercises the base frame; link_6 is rotated relative to the OPW flange.
+    // The fixed adapter is listed after J6 but lies between the renamed J2 and J3.
+    let xml = ABB_CHAIN
+        .replacen(
+            r#"rpy="0 0 0" xyz="0 0 0""#,
+            r#"rpy="0.2 -0.1 0.4" xyz="0.1 0.2 -0.3""#,
+            1,
+        )
+        .replace("joint_2", "shoulder_pitch")
+        .replace("joint_3", "elbow")
+        .replace(
+            r#"<parent link="link_2" />"#,
+            r#"<parent link="adapter" />"#,
+        )
+        .replace(
+            "</robot>",
+            r#"
+          <joint name="elbow_adapter" type="fixed">
+            <parent link="link_2"/><child link="adapter"/>
+            <origin xyz="0.03 0 0.05" rpy="0 0.3 0"/>
+          </joint></robot>"#,
+        );
+    let expected = urdf::from_urdf_chain(&xml, "base_link", "link_6")
+        .unwrap()
+        .to_robot(BY_PREV)
+        .unwrap();
+
+    let robot = read_file_robot(&xml, "six-axis-adapter");
+
+    for joints in [[0.0; 6], [0.3, -0.4, 0.5, -0.2, 0.7, 0.8]] {
+        let target = expected.forward(&joints);
+        assert_pose_matches_urdf(
+            target,
+            urdf_forward(&xml, "base_link", "link_6", &joints),
+            &joints,
+        );
+        assert_pose_eq(&robot.forward(&joints), &target, 1e-10, 1e-7);
+        assert_pose_eq(&robot.try_forward(&joints).unwrap(), &target, 1e-10, 1e-7);
+        for (actual, reference) in robot
+            .forward_with_joint_poses(&joints)
+            .into_iter()
+            .zip(expected.forward_with_joint_poses(&joints))
+        {
+            assert_pose_eq(&actual, &reference, 1e-10, 1e-7);
+        }
+        for solutions in [
+            robot.inverse(&target),
+            robot.inverse_continuing(&target, &joints),
+        ] {
+            assert!(!solutions.is_empty());
+            for solution in solutions {
+                assert_pose_eq(&expected.forward(&solution), &target, 1e-7, 1e-7);
+            }
+        }
+    }
+}
+
+#[test]
+fn five_axis_file_and_named_chain_reach_the_selected_tip() {
+    use crate::constraints::BY_PREV;
+    use crate::kinematic_traits::{Kinematics, Pose};
+    use glam::{DQuat, DVec3};
+
+    // The J5 child is the tip. Its frame is tilted relative to the canonical flange.
+    // Displacing its origin along J5 preserves the wrist axes but moves the tip off-axis.
+    let (first_five, _) = ABB_CHAIN
+        .split_once(r#"<joint name="joint_6" type="revolute">"#)
+        .unwrap();
+    for lateral_offset in ["0", "0.08"] {
+        let xml = format!("{first_five}</robot>").replace(
+            r#"rpy="0 0 0" xyz="0.302 0 0""#,
+            &format!(r#"rpy="0 0.4 0" xyz="0.302 {lateral_offset} 0""#),
+        );
+        let model = urdf::UrdfChain::from_joint_names(&xml, None).unwrap();
+        assert_eq!(model.parameters.dof, 5);
+        let file_robot = read_file_robot(&xml, "five-axis-tip");
+        let chain_robot = model.to_robot(BY_PREV).unwrap();
+        let reference = [0.3, -0.4, 0.5, -0.2, 0.7, 0.0];
+        let expected = urdf_forward(&xml, "base_link", "link_5", &reference[..5]);
+        let target = Pose::from_parts(
+            expected.transform_point3(DVec3::ZERO),
+            DQuat::from_mat4(&expected),
+        );
+        for robot in [&file_robot as &dyn Kinematics, &chain_robot] {
+            for (check_direction, solutions) in [
+                (false, robot.inverse_5dof(&target, reference[5])),
+                (true, robot.inverse_continuing_5dof(&target, &reference)),
+            ] {
+                assert!(
+                    !solutions.is_empty(),
+                    "lost a reachable tip, offset {lateral_offset}"
+                );
+                for solution in solutions {
+                    let actual = robot.forward(&solution);
+                    assert_pose_matches_urdf(
+                        actual,
+                        urdf_forward(&xml, "base_link", "link_5", &solution[..5]),
+                        &solution,
+                    );
+                    assert!(
+                        actual.translation.distance(target.translation) < 1e-6,
+                        "missed tip: {solution:?}"
+                    );
+                    if check_direction {
+                        assert!(
+                            (actual.rotation * DVec3::Z).distance(target.rotation * DVec3::Z)
+                                < 1e-6,
+                            "wrong tip direction: {solution:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn named_reader_uses_only_the_first_and_last_joint_names() {
+    let names = ["waist", "unused2", "unused3", "unused4", "unused5", "roll"];
+    let xml = ABB_CHAIN
+        .replace("joint_1", "waist")
+        .replace("joint_6", "roll")
+        .replace(
+            "</robot>",
+            r#"
+          <transmission name="drive"><joint name="waist"/></transmission>
+          <ros2_control name="hardware"><joint name="roll"/></ros2_control>
+          </robot>"#,
+        );
+    let named = urdf::from_urdf(xml.clone(), &Some(names)).unwrap();
+    let explicit = urdf::from_urdf_chain(&xml, "base_link", "link_6").unwrap();
+    assert_parameter_extraction(explicit.parameters, named, "ABB IRB120");
+
+    let ambiguous = xml.replace(
+        "</robot>",
+        r#"<joint name="waist" type="revolute">
+          <parent link="other_base"/><child link="other_arm"/></joint></robot>"#,
+    );
+    let error = urdf::from_urdf(ambiguous, &Some(names)).unwrap_err();
+    assert!(error.to_string().contains("waist"), "{error}");
+
+    let disconnected = xml.replace(
+        r#"<parent link="link_5" />"#,
+        r#"<parent link="other_arm" />"#,
+    );
+    assert!(urdf::from_urdf(disconnected, &Some(names)).is_err());
+
+    // The same base can hold another robot. Its J1 must not select our six-axis chain.
+    let sibling = xml.replace(
+        "</robot>",
+        r#"<joint name="second_waist" type="revolute">
+        <parent link="base_link"/><child link="other_arm"/></joint></robot>"#,
+    );
+    let mut wrong_arm = names;
+    wrong_arm[0] = "second_waist";
+    assert!(urdf::from_urdf(sibling, &Some(wrong_arm)).is_err());
+}
+
+#[test]
+fn named_xacro_limits_preserve_a_subturn_that_rounds_to_one_turn() {
+    use crate::constraints::BY_PREV;
+    use std::f64::consts::TAU;
+
+    for kind in ["continuous", "revolute"] {
+        // The interval is just short of 360° in degrees, but equals TAU in radians.
+        let xml = ABB_CHAIN.replace(
+            r#"name="joint_2" type="revolute">"#,
+            &format!(
+                r#"name="joint_2" type="{kind}">
+              <limit lower="${{radians(-719)}}" upper="${{radians(-359.00000000000006)}}"/>"#
+            ),
+        );
+        let chain = urdf::UrdfChain::from_joint_names(&xml, None).unwrap();
+        assert_eq!(
+            chain.limits[1],
+            urdf::UrdfJointLimit::Bounded {
+                lower: (-719.0_f64).to_radians(),
+                upper: (-359.00000000000006_f64).to_radians(),
+            }
+        );
+        let limits = urdf::from_urdf(xml, &None).unwrap().constraints(BY_PREV);
+        assert!(
+            limits.compliant(&[0.0, 0.1 + 4.0 * TAU, 0.0, 0.0, 0.0, 0.0]),
+            "{kind}"
+        );
+        assert_ne!((limits.from[1], limits.to[1]), (0.0, 0.0), "{kind}");
+    }
+}
 
 #[test]
 fn chain_selects_physical_joints_by_link() {
