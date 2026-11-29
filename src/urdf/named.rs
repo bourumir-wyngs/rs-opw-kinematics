@@ -7,6 +7,21 @@ use crate::simplify_joint_name::preprocess_joint_name;
 use glam::DVec3;
 use sxd_document::{QName, dom::Element, parser};
 
+/// Extracts OPW dimensions, joint signs, and limits from `xml` for the legacy reader.
+///
+/// For a six-axis arm, `Some(names)` selects the first and last rotary joints
+/// by their exact names in `names[0]` and `names[5]`. With `None`, the reader normalizes
+/// names and looks for `joint1` and `joint6`. It passes the path from the first
+/// joint's parent link to the last joint's child link to the chain reader,
+/// including any fixed joints between them.
+///
+/// If the model has exactly five joint definitions and no matching J6, J5 is
+/// the endpoint and `c4` is zero. If all five omit parent and child links,
+/// their names establish the joint order.
+///
+/// # Errors
+/// Returns an error for invalid XML, missing or ambiguous endpoints, or a
+/// selected path that the chain reader cannot import.
 pub(super) fn read_named_chain(
     xml: &str,
     joint_names: &Option<[&str; 6]>,
