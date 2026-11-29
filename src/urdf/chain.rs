@@ -1,4 +1,8 @@
-use super::{UrdfAngle, bounded_solver_limits, chain_xml::read_chain, geometry::extract_geometry};
+use super::{
+    UrdfAngle, bounded_solver_limits,
+    chain_xml::{joint_path, read_path, robot_root},
+    geometry::extract_geometry,
+};
 use crate::constraints::Constraints;
 use crate::kinematic_traits::Pose;
 use crate::kinematics_impl::OPWKinematics;
@@ -6,6 +10,7 @@ use crate::parameter_error::ParameterError;
 use crate::parameters::opw_kinematics::Parameters;
 use crate::tool::{Base, Tool};
 use std::sync::Arc;
+use sxd_document::{dom::Element, parser};
 
 /// Position limits in URDF joint coordinates, in radians.
 ///
@@ -67,8 +72,43 @@ pub fn from_urdf_chain(
     base_link: &str,
     tip_link: &str,
 ) -> Result<UrdfChain, ParameterError> {
-    let chain = read_chain(xml, base_link, tip_link)?;
-    let (parameters, base, tool) = extract_geometry(&chain.origins, &chain.axes, chain.tip)?;
+    let package =
+        parser::parse(xml).map_err(|e| ParameterError::XmlProcessingError(e.to_string()))?;
+    let root = robot_root(package.as_document())?;
+    from_path(
+        joint_path(root, base_link, tip_link)?,
+        ChainSource::Expanded,
+    )
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ChainSource {
+    Expanded,
+    Named { dof: usize },
+}
+
+// Both public readers hand their selected path to this importer.
+pub(super) fn from_path(
+    path: Vec<Element<'_>>,
+    source: ChainSource,
+) -> Result<UrdfChain, ParameterError> {
+    let dof = match source {
+        ChainSource::Expanded => 6,
+        ChainSource::Named { dof } => dof,
+    };
+    let mut chain = read_path(path, dof, source)?;
+    if dof == 5 {
+        // The five-axis convention fixes J6 at zero. A virtual J6 on the J4
+        // line completes the spherical wrist for the same geometry extraction.
+        chain.axes[5] = chain.axes[3];
+        chain.origins[5] = chain.origins[3];
+    }
+    let base_axis_reference = match source {
+        ChainSource::Expanded => None,
+        ChainSource::Named { .. } => super::named::horizontal_base_axis(&chain),
+    };
+    let (parameters, base, tool) =
+        extract_geometry(&chain.origins, &chain.axes, chain.tip, base_axis_reference)?;
     Ok(UrdfChain {
         parameters,
         base,

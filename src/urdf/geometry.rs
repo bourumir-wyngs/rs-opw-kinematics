@@ -23,6 +23,7 @@ pub(super) fn extract_geometry(
     origins: &[Pose; 6],
     axes: &[DVec3; 6],
     tip: Pose,
+    base_axis_reference: Option<DVec3>,
 ) -> Result<(Parameters, Pose, Pose), ParameterError> {
     let mut axis_residual = 0.0_f64;
     for (relation, error) in [
@@ -76,7 +77,10 @@ pub(super) fn extract_geometry(
 
     // OPW's Y axis is parallel to the two arm hinges. Their origin locations
     // along Y are arbitrary, so only their X and Z coordinates locate them.
-    let (z, sign1) = orient_axis(axes[0], points[2] - points[1]);
+    let (z, sign1) = orient_axis(
+        axes[0],
+        base_axis_reference.unwrap_or(points[2] - points[1]),
+    );
     let (x, _) = orient_axis(axes[1].cross(z).normalize(), center - points[2]);
     let y = z.cross(x);
     let basis = DMat3::from_cols(x, y, z);

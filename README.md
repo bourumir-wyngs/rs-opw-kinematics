@@ -867,11 +867,13 @@ both are equal. For a `revolute` joint with explicitly equal endpoints,
 The [test models](src/tests/data) are organized by manufacturer. Each manufacturer
 folder with imported URDF fixtures documents their upstream sources and licenses.
 
-Name-based URDF loading has been available since 1.2.0. `from_urdf_file` reads
-a file and builds the solver. [`from_urdf`](https://docs.rs/rs-opw-kinematics/latest/rs_opw_kinematics/urdf/fn.from_urdf.html)
-takes XML as a string and accepts an optional list of joint names. These readers treat
-a model with exactly five joint definitions and no matching J6 as five-axis
-and assume `c4 = 0`.
+The name-based readers infer the endpoints from J1's parent and J6's child,
+then use the same chain importer to include fixed adapters between them.
+`from_urdf` accepts optional exact joint names for selecting an arm.
+`from_urdf_file` returns the usual OPW solver with zero joint offsets. For
+inferred offsets and poses in the requested base and tip frames, use
+`from_urdf_chain`. A model with exactly five joint definitions and no matching
+J6 retains the five-axis convention with `c4 = 0`.
 
 ```rust
 let robot = rs_opw_kinematics::urdf::from_urdf_file("/path/to/robot.urdf")

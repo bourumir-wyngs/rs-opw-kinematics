@@ -1,12 +1,15 @@
 use super::{
-    UrdfAngle, UrdfJointLimit, continuous_position_limits, has_position_bounds,
-    parse_finite_xml_number,
+    UrdfAngle, UrdfJointLimit, chain::ChainSource, continuous_position_limits, get_limits,
+    has_position_bounds, parse_finite_xml_number,
 };
 use crate::kinematic_traits::Pose;
 use crate::parameter_error::ParameterError::{self, XmlProcessingError};
 use glam::{DQuat, DVec3, EulerRot};
 use std::collections::{HashMap, HashSet};
-use sxd_document::{QName, dom::Element, parser};
+use sxd_document::{
+    QName,
+    dom::{Document, Element},
+};
 
 pub(super) struct ChainData {
     pub(super) origins: [Pose; 6],
@@ -15,14 +18,8 @@ pub(super) struct ChainData {
     pub(super) limits: [UrdfJointLimit; 6],
 }
 
-pub(super) fn read_chain(
-    xml: &str,
-    base_link: &str,
-    tip_link: &str,
-) -> Result<ChainData, ParameterError> {
-    let package = parser::parse(xml).map_err(|e| XmlProcessingError(e.to_string()))?;
-    let root = package
-        .as_document()
+pub(super) fn robot_root(document: Document<'_>) -> Result<Element<'_>, ParameterError> {
+    let root = document
         .root()
         .children()
         .into_iter()
@@ -36,7 +33,14 @@ pub(super) fn read_chain(
             "unsupported URDF version {version:?}; expected 1.0"
         )));
     }
-    let path = joint_path(root, base_link, tip_link)?;
+    Ok(root)
+}
+
+pub(super) fn read_path(
+    path: Vec<Element<'_>>,
+    expected_count: usize,
+    source: ChainSource,
+) -> Result<ChainData, ParameterError> {
     let mut data = ChainData {
         origins: [Pose::IDENTITY; 6],
         axes: [DVec3::ZERO; 6],
@@ -55,18 +59,18 @@ pub(super) fn read_chain(
                 "duplicate joint name {name:?} on selected chain"
             )));
         }
-        data.add_joint(joint, &mut count)
+        data.add_joint(joint, &mut count, source)
             .map_err(|error| XmlProcessingError(format!("joint {name:?}: {error}")))?;
     }
-    if count != 6 {
+    if count != expected_count {
         return Err(XmlProcessingError(format!(
-            "chain from {base_link:?} to {tip_link:?} has {count} rotary joints; expected six"
+            "selected chain has {count} rotary joints; expected {expected_count}"
         )));
     }
     Ok(data)
 }
 
-fn child<'d>(element: Element<'d>, tag: &str) -> Option<Element<'d>> {
+pub(super) fn child<'d>(element: Element<'d>, tag: &str) -> Option<Element<'d>> {
     element
         .children()
         .into_iter()
@@ -76,7 +80,7 @@ fn child<'d>(element: Element<'d>, tag: &str) -> Option<Element<'d>> {
 
 // Index only physical joint definitions, then walk towards the base. XML order and
 // references inside transmission, ros2_control and other extensions are immaterial.
-fn joint_path<'d>(
+pub(super) fn joint_path<'d>(
     robot: Element<'d>,
     base: &str,
     tip: &str,
@@ -130,7 +134,12 @@ fn joint_path<'d>(
 }
 
 impl ChainData {
-    fn add_joint(&mut self, joint: Element<'_>, count: &mut usize) -> Result<(), String> {
+    fn add_joint(
+        &mut self,
+        joint: Element<'_>,
+        count: &mut usize,
+        source: ChainSource,
+    ) -> Result<(), String> {
         if let Some(origin) = child(joint, "origin") {
             if origin.attribute_value("quat_xyzw").is_some() {
                 return Err("quat_xyzw is unsupported in URDF 1.0; use rpy".into());
@@ -165,7 +174,16 @@ impl ChainData {
         }
         self.axes[*count] = self.tip.transform_vector(axis / length);
         self.origins[*count] = self.tip;
-        self.limits[*count] = position_limits(kind, child(joint, "limit"))?;
+        let limit = child(joint, "limit");
+        self.limits[*count] = match (source, limit) {
+            (ChainSource::Named { .. }, Some(limit)) => {
+                // The legacy parameter record exposes effective solver bounds.
+                // Use its Xacro-aware conversion once, in the original angle units.
+                let (lower, upper) = get_limits(limit, Some(kind)).map_err(|e| e.to_string())?;
+                UrdfJointLimit::Bounded { lower, upper }
+            }
+            _ => position_limits(kind, limit)?,
+        };
         *count += 1;
         Ok(())
     }

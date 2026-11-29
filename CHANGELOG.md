@@ -39,6 +39,10 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Include intermediate fixed-joint transforms when extracting OPW parameters
+  through the legacy name-based URDF entry points. The first and last rotary
+  joint names select the path used by the chain reader.
+
 - Preserve the previous J1 angle during inverse continuation at the imported
   Pilz PRBT's straight-up pose. Frame rotation roundoff could turn a zero
   lateral offset into a tiny nonzero value and cause an unnecessary base rotation.
