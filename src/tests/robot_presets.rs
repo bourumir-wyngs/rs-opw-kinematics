@@ -1,4 +1,6 @@
+use super::ik_parity::assert_regular_parity;
 use crate::constraints::BY_PREV;
+use crate::ik_result::GeometryStatus;
 use crate::kinematic_traits::{Joints, Kinematics, Pose};
 use crate::kinematics_impl::OPWKinematics;
 use crate::parameters::opw_kinematics::Parameters;
@@ -154,6 +156,14 @@ fn assert_pose_matches_urdf(actual: Pose, expected: DMat4, angles: &Joints) {
 
 // Check the robot's FK and IK against the selected base-to-tip path in the fixture XML.
 fn assert_kinematics_match_urdf(robot: &dyn Kinematics, xml: &str, base: &str, tip: &str) {
+    let absolute_joints: Vec<_> = (0..6)
+        .filter(|&joint| {
+            robot
+                .constraints()
+                .as_ref()
+                .is_some_and(|limits| limits.is_absolute(joint))
+        })
+        .collect();
     for angles in [
         [0.0; 6],
         [0.3, -0.4, 0.5, -0.6, 0.7, -0.8],
@@ -172,6 +182,23 @@ fn assert_kinematics_match_urdf(robot: &dyn Kinematics, xml: &str, base: &str, t
                 // Check each inverse branch in the source model as well.
                 let expected_at_solution = urdf_forward(xml, base, tip, &solution);
                 assert_pose_matches_urdf(target, expected_at_solution, &solution);
+            }
+            // A flipped wrist can be exactly half a turn from the FK input.
+            // Give each absolute joint a unique nearest turn for the comparison.
+            let mut previous = angles;
+            for &joint in &absolute_joints {
+                previous[joint] += 0.05;
+            }
+            for reference in [None, Some(&previous)] {
+                for slot in assert_regular_parity(robot, &target, reference, &absolute_joints) {
+                    if slot.meta.geometry == GeometryStatus::Verified {
+                        assert_pose_matches_urdf(
+                            target,
+                            urdf_forward(xml, base, tip, &slot.joints),
+                            &slot.joints,
+                        );
+                    }
+                }
             }
         }
     }

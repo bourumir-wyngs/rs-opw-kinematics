@@ -1,0 +1,283 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1250" viewBox="0 0 1120 1250" style="max-width:100%;height:auto" role="img" aria-labelledby="sg-title sg-desc">
+<title id="sg-title">Singularities of a six-axis OPW arm</title><desc id="sg-desc">The panels name the moving, fixed and compensating joints for a fixed TCP pose. An orange dot marks the wrist center and a purple arrow shows the tool direction. In the combined free-base and free-shoulder example, the tool points up and model J4 is zero. J6 counter-rotates J1, and J5 counter-rotates J2. J3 stays folded. The elbow and shoulder boundary panels show where two branches merge.</desc>
+<rect width="1120" height="1250" fill="white"/>
+<g font-family="Liberation Sans, Arial, sans-serif">
+<text x="40" y="49" font-size="35" fill="#223e49" font-weight="700" text-anchor="start">Singularities of a six-axis OPW arm</text>
+<path d="M 43.00,81.00 L 70.00,81.00" fill="none" stroke="#265e5b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 43.00,81.00 L 70.00,81.00" fill="none" stroke="#77bab0" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="81" y="86" font-size="15" fill="#223e49" font-weight="400" text-anchor="start">Upper arm</text>
+<path d="M 192.00,81.00 L 219.00,81.00" fill="none" stroke="#3e607c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 192.00,81.00 L 219.00,81.00" fill="none" stroke="#9eb7cb" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="230" y="86" font-size="15" fill="#223e49" font-weight="400" text-anchor="start">Effective forearm</text>
+<circle cx="380.00" cy="81.00" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="396" y="86" font-size="15" fill="#223e49" font-weight="400" text-anchor="start">Wrist center</text>
+<path d="M 507.00,81.00 L 537.50,81.00" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 544.00,81.00 L 534.00,86.20 L 534.00,75.80 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="554" y="86" font-size="15" fill="#223e49" font-weight="400" text-anchor="start">TCP +Z direction</text>
+<path d="M 715.00,81.00 L 747.00,81.00" fill="none" stroke="#81969d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+<text x="757" y="86" font-size="15" fill="#223e49" font-weight="400" text-anchor="start">Another posture at the same target</text>
+<path d="M 40.00,105.00 L 1080.00,105.00" fill="none" stroke="#cbdadd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 560.00,119.00 L 560.00,1175.00" fill="none" stroke="#cbdadd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 40.00,379.00 L 1080.00,379.00" fill="none" stroke="#cbdadd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 40.00,643.00 L 1080.00,643.00" fill="none" stroke="#cbdadd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 40.00,931.00 L 1080.00,931.00" fill="none" stroke="#cbdadd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(40,117)" role="group"><title>Free base rotation</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Free base rotation</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">FreeJ1</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Oblique view</text>
+<path d="M 229.00,54.00 L 229.00,172.00" fill="none" stroke="#7a8f95" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 229.00,146.00 L 206.88,136.20 L 142.99,85.33 L 229.00,63.00" fill="none" stroke="#81969d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+<circle cx="206.88" cy="136.20" r="4.2" fill="#fff" stroke="#81969d" stroke-width="1.3"/>
+<circle cx="142.99" cy="85.33" r="4.2" fill="#fff" stroke="#81969d" stroke-width="1.3"/>
+<path d="M209,165 v5 a20,4.7 0 0 0 40,0 v-5 Z" fill="#b2c1c7" stroke="#536a76" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="229" cy="165" rx="20" ry="4.7" fill="#e2ebed" stroke="#536a76"/>
+<path d="M 229.00,161.00 L 229.00,146.00" fill="none" stroke="#536a76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 229.00,161.00 L 229.00,146.00" fill="none" stroke="#cfdadd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 229.00,146.00 L 256.00,141.00" fill="none" stroke="#536a76" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 229.00,146.00 L 256.00,141.00" fill="none" stroke="#cfdadd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 256.00,141.00 L 334.00,104.00" fill="none" stroke="#265e5b" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 256.00,141.00 L 334.00,104.00" fill="none" stroke="#77bab0" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 334.00,104.00 L 229.00,63.00" fill="none" stroke="#3e607c" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 334.00,104.00 L 229.00,63.00" fill="none" stroke="#9eb7cb" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="256.00" cy="141.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<circle cx="334.00" cy="104.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 229.00,63.00 L 287.00,63.00" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 229.00,63.00 L 280.50,63.00" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 287.00,63.00 L 277.00,68.20 L 277.00,57.80 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="229.00" cy="63.00" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<path d="M 273.95,166.92 L 272.85,167.60 L 271.54,168.25 L 270.01,168.89 L 268.27,169.50 L 266.33,170.08 L 264.20,170.63 L 261.89,171.14 L 259.42,171.62 L 256.79,172.06 L 254.02,172.47 L 251.13,172.82 L 248.12,173.14 L 245.01,173.40 L 241.82,173.62 L 238.57,173.79 L 235.27,173.91 L 231.94,173.98 L 228.59,174.00 L 225.24,173.97 L 221.92,173.89 L 218.63,173.75 L 215.39,173.57 L 212.22,173.34 L 209.14,173.06 L 206.15,172.74 L 203.29,172.37 L 200.55,171.96 L 197.96,171.51 L 195.53,171.02 L 193.26,170.49 L 191.18,169.94 L 189.29,169.35 L 187.60,168.73 L 186.12,168.09" fill="none" stroke="#ad4319" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 183.82,166.76 L 192.82,167.62 L 188.22,174.65 Z" fill="#ad4319" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="158" y="174" font-size="14" fill="#ad4319" font-weight="700" text-anchor="start">J1</text>
+<path d="M 227.00,121.00 L 194.00,125.00 L 172.00,125.00" fill="none" stroke="#748a91" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="166" y="130" font-size="14" fill="#49616c" font-weight="400" text-anchor="end">Base axis</text>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">With b = 0 and the wrist center on the base axis,</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J1 can turn while J2 and J3 stay fixed. J4, J5 and J6</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">adjust as needed to hold the TCP orientation.</text>
+</g>
+<g transform="translate(590,117)" role="group"><title>Shoulder-cylinder boundary</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Shoulder-cylinder boundary</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">ShoulderCylinderBoundary</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Top view</text>
+<circle cx="201.00" cy="121.00" r="48" fill="#f0f5f6" stroke="none" stroke-width="1"/>
+<circle cx="201" cy="121" r="48" fill="none" stroke="#899ea4" stroke-width="1.4" stroke-dasharray="4 4"/>
+<path d="M 249.00,60.00 L 249.00,180.00" fill="none" stroke="#7b939c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 201.00,121.00 L 249.00,152.00" fill="none" stroke="#536a76" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 201.00,121.00 L 249.00,152.00" fill="none" stroke="#cfdadd" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="201.00" cy="121.00" r="8" fill="#e0e9ec" stroke="#536a76" stroke-width="1.1"/>
+<path d="M 249.00,152.00 L 249.00,78.00" fill="none" stroke="#265e5b" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 249.00,152.00 L 249.00,78.00" fill="none" stroke="#77bab0" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 249.00,78.00 L 249.00,121.00" fill="none" stroke="#3e607c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 249.00,78.00 L 249.00,121.00" fill="none" stroke="#9eb7cb" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="249.00" cy="152.00" r="5" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<circle cx="249.00" cy="78.00" r="5" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 211.00,121.00 L 249.00,121.00" fill="none" stroke="#49616c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M237,121 v-11 h11" fill="none" stroke="#49616c" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 249.00,121.00 L 296.00,93.00" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 249.00,121.00 L 290.42,96.33" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 296.00,93.00 L 290.07,102.59 L 284.75,93.65 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="249.00" cy="121.00" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="222" y="115" font-size="14" fill="#49616c" font-weight="400" text-anchor="middle">|b|</text>
+<path d="M 190.00,121.00 L 175.00,121.00 L 159.00,132.00" fill="none" stroke="#748a91" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="151" y="137" font-size="14" fill="#49616c" font-weight="400" text-anchor="end">Base axis</text>
+<path d="M 250.00,175.00 L 263.00,175.00 L 273.00,170.00" fill="none" stroke="#748a91" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="279" y="174" font-size="14" fill="#49616c" font-weight="400" text-anchor="start">Arm plane</text>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">At radius |b| &gt; 0, both shoulder branches give the same J1.</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J1 stays fixed. J2 and J3 stay fixed on each elbow branch.</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">This boundary alone adds no free joint.</text>
+</g>
+<g transform="translate(40,381)" role="group"><title>Fully extended elbow</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Fully extended elbow</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">ExtendedElbow</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Side view</text>
+<path d="M80,169 v5 a20,4.7 0 0 0 40,0 v-5 Z" fill="#b2c1c7" stroke="#536a76" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="100" cy="169" rx="20" ry="4.7" fill="#e2ebed" stroke="#536a76"/>
+<path d="M 100.00,165.00 L 100.00,150.00" fill="none" stroke="#536a76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 100.00,165.00 L 100.00,150.00" fill="none" stroke="#cfdadd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 100.00,150.00 L 123.00,154.00" fill="none" stroke="#536a76" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 100.00,150.00 L 123.00,154.00" fill="none" stroke="#cfdadd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 123.00,154.00 L 255.00,99.00" fill="none" stroke="#265e5b" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 123.00,154.00 L 255.00,99.00" fill="none" stroke="#77bab0" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 255.00,99.00 L 335.52,65.45" fill="none" stroke="#3e607c" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 255.00,99.00 L 335.52,65.45" fill="none" stroke="#9eb7cb" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="123.00" cy="154.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<circle cx="255.00" cy="99.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 335.52,65.45 L 381.52,65.45" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 335.52,65.45 L 375.02,65.45" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 381.52,65.45 L 371.52,70.65 L 371.52,60.25 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="335.52" cy="65.45" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">At the outer reach L₁ + L₂, the two J3 roots coincide.</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J2 stays fixed and J3 stays extended. Neither can turn</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">continuously while keeping this wrist center fixed.</text>
+</g>
+<g transform="translate(590,381)" role="group"><title>Fully folded elbow (unequal links)</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Fully folded elbow (unequal links)</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">FoldedElbow</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Side view</text>
+<path d="M41,169 v5 a20,4.7 0 0 0 40,0 v-5 Z" fill="#b2c1c7" stroke="#536a76" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="61" cy="169" rx="20" ry="4.7" fill="#e2ebed" stroke="#536a76"/>
+<path d="M 61.00,165.00 L 61.00,150.00" fill="none" stroke="#536a76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 61.00,165.00 L 61.00,150.00" fill="none" stroke="#cfdadd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 61.00,150.00 L 84.00,154.00" fill="none" stroke="#536a76" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 61.00,150.00 L 84.00,154.00" fill="none" stroke="#cfdadd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 84.00,154.00 L 216.00,99.00" fill="none" stroke="#265e5b" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 84.00,154.00 L 216.00,99.00" fill="none" stroke="#77bab0" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 216.00,99.00 L 135.48,132.55" fill="none" stroke="#3e607c" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 216.00,99.00 L 135.48,132.55" fill="none" stroke="#9eb7cb" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="84.00" cy="154.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<circle cx="216.00" cy="99.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 135.48,132.55 L 181.48,132.55" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 135.48,132.55 L 174.98,132.55" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 181.48,132.55 L 171.48,137.75 L 171.48,127.35 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="135.48" cy="132.55" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="100" y="73" font-size="14" fill="#49616c" font-weight="400" text-anchor="middle">At the inner limit</text>
+<path d="M 264.00,72.00 L 264.00,179.00" fill="none" stroke="#cbdadd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="378" y="73" font-size="14" fill="#49616c" font-weight="400" text-anchor="middle">Slightly farther out</text>
+<path d="M 342.00,132.00 L 395.56,144.50 L 374.31,118.54" fill="none" stroke="#81969d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+<circle cx="395.56" cy="144.50" r="4.2" fill="#fff" stroke="#81969d" stroke-width="1.3"/>
+<path d="M 342.00,132.00 L 370.84,85.17" fill="none" stroke="#265e5b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 342.00,132.00 L 370.84,85.17" fill="none" stroke="#77bab0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 370.84,85.17 L 374.31,118.54" fill="none" stroke="#3e607c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 370.84,85.17 L 374.31,118.54" fill="none" stroke="#9eb7cb" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="342.00" cy="132.00" r="4" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<circle cx="370.84" cy="85.17" r="3.3" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 374.31,118.54 L 402.31,118.54" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 374.31,118.54 L 395.81,118.54" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 402.31,118.54 L 392.31,123.74 L 392.31,113.34 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="374.31" cy="118.54" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">At the inner reach |L₁ − L₂|, the two J3 roots coincide.</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J2 stays fixed and J3 stays folded. Moving the target</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">slightly outward gives two distinct J2/J3 pairs again.</text>
+</g>
+<g transform="translate(40,645)" role="group"><title>Free shoulder rotation</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Free shoulder rotation</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">FreeJ2</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Side view</text>
+<path d="M 211.00,142.00 L 129.07,63.00" fill="none" stroke="#81969d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+<circle cx="129.07" cy="63.00" r="4.1" fill="#fff" stroke="#81969d" stroke-width="1.3"/>
+<path d="M144,169 v5 a20,4.7 0 0 0 40,0 v-5 Z" fill="#b2c1c7" stroke="#536a76" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="164" cy="169" rx="20" ry="4.7" fill="#e2ebed" stroke="#536a76"/>
+<path d="M 164.00,165.00 L 164.00,150.00" fill="none" stroke="#536a76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 164.00,165.00 L 164.00,150.00" fill="none" stroke="#cfdadd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 164.00,150.00 L 211.00,142.00" fill="none" stroke="#536a76" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 164.00,150.00 L 211.00,142.00" fill="none" stroke="#cfdadd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,142.00 L 303.00,75.00" fill="none" stroke="#265e5b" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,142.00 L 303.00,75.00" fill="none" stroke="#77bab0" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 303.00,75.00 L 211.00,142.00" fill="none" stroke="#3e607c" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 303.00,75.00 L 211.00,142.00" fill="none" stroke="#9eb7cb" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="303.00" cy="75.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 211.00,142.00 L 259.00,135.00" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,142.00 L 252.57,135.94" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 259.00,135.00 L 249.86,141.59 L 248.35,131.30 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="211.00" cy="142.00" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<path d="M 201.23,97.01 L 202.57,96.75 L 203.92,96.53 L 205.27,96.34 L 206.63,96.20 L 207.99,96.09 L 209.36,96.03 L 210.73,96.00 L 212.09,96.01 L 213.46,96.06 L 214.82,96.15 L 216.18,96.28 L 217.54,96.45 L 218.89,96.65 L 220.24,96.90 L 221.57,97.18 L 222.90,97.50 L 224.22,97.86 L 225.52,98.25 L 226.82,98.68 L 228.10,99.15 L 229.36,99.66 L 230.61,100.20 L 231.85,100.77 L 233.07,101.38 L 234.26,102.03 L 235.44,102.71 L 236.60,103.42 L 237.73,104.17 L 238.85,104.94 L 239.94,105.75 L 241.00,106.59 L 242.04,107.46 L 243.05,108.36 L 244.04,109.28" fill="none" stroke="#ad4319" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 245.93,111.22 L 237.38,108.30 L 243.48,102.52 Z" fill="#ad4319" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="218" y="87" font-size="14" fill="#ad4319" font-weight="700" text-anchor="start">J2</text>
+<path d="M 214.00,149.00 L 237.00,162.00 L 265.00,162.00" fill="none" stroke="#748a91" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="272" y="167" font-size="14" fill="#49616c" font-weight="400" text-anchor="start">Shoulder axis</text>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">Equal links fold the wrist center onto the J2 axis.</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J2 can turn. J1 stays fixed and J3 stays folded.</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">For the in-plane tool shown, choose J4 = 0° and hold J6.</text>
+<text x="0" y="264" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J5 turns by the opposite angle to J2.</text>
+</g>
+<g transform="translate(590,645)" role="group"><title>Free base and shoulder rotation</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Free base and shoulder rotation</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">FreeJ1 + FreeJ2</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Oblique view</text>
+<path d="M 211.00,55.00 L 211.00,169.00" fill="none" stroke="#82959a" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 211.00,127.00 L 139.50,50.05" fill="none" stroke="#81969d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+<circle cx="139.50" cy="50.05" r="4.1" fill="#fff" stroke="#81969d" stroke-width="1.3"/>
+<path d="M 211.00,127.00 L 320.29,127.00" fill="none" stroke="#81969d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+<circle cx="320.29" cy="127.00" r="4.1" fill="#fff" stroke="#81969d" stroke-width="1.3"/>
+<path d="M191,169 v5 a20,4.7 0 0 0 40,0 v-5 Z" fill="#b2c1c7" stroke="#536a76" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="211" cy="169" rx="20" ry="4.7" fill="#e2ebed" stroke="#536a76"/>
+<path d="M 211.00,165.00 L 211.00,150.00" fill="none" stroke="#536a76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,165.00 L 211.00,150.00" fill="none" stroke="#cfdadd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,150.00 L 211.00,127.00" fill="none" stroke="#536a76" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,150.00 L 211.00,127.00" fill="none" stroke="#cfdadd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,127.00 L 303.00,68.00" fill="none" stroke="#265e5b" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,127.00 L 303.00,68.00" fill="none" stroke="#77bab0" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 303.00,68.00 L 211.00,127.00" fill="none" stroke="#3e607c" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 303.00,68.00 L 211.00,127.00" fill="none" stroke="#9eb7cb" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="303.00" cy="68.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 211.00,127.00 L 211.00,67.00" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,127.00 L 211.00,73.50" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 211.00,67.00 L 216.20,77.00 L 205.80,77.00 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="211.00" cy="127.00" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="204" y="70" font-size="13" fill="#713c99" font-weight="700" text-anchor="end">TCP +Z</text>
+<path d="M 269.86,100.16 L 270.41,100.72 L 270.95,101.29 L 271.48,101.86 L 272.00,102.44 L 272.51,103.02 L 273.00,103.61 L 273.48,104.20 L 273.95,104.79 L 274.40,105.40 L 274.84,106.00 L 275.27,106.61 L 275.69,107.22 L 276.10,107.84 L 276.49,108.46 L 276.87,109.08 L 277.23,109.71 L 277.59,110.34 L 277.93,110.98 L 278.25,111.61 L 278.57,112.26 L 278.87,112.90 L 279.15,113.55 L 279.43,114.19 L 279.69,114.85 L 279.93,115.50 L 280.16,116.16 L 280.38,116.82 L 280.59,117.48 L 280.78,118.14 L 280.96,118.80 L 281.12,119.47 L 281.27,120.14 L 281.41,120.80 L 281.53,121.47" fill="none" stroke="#ad4319" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 281.73,122.82 L 276.46,115.48 L 284.78,114.31 Z" fill="#ad4319" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="292" y="116" font-size="14" fill="#ad4319" font-weight="700" text-anchor="start">J2</text>
+<path d="M 256.18,170.76 L 255.15,171.43 L 253.90,172.09 L 252.43,172.72 L 250.76,173.33 L 248.89,173.92 L 246.83,174.47 L 244.59,175.00 L 242.18,175.48 L 239.61,175.93 L 236.90,176.34 L 234.06,176.71 L 231.11,177.04 L 228.06,177.32 L 224.92,177.55 L 221.71,177.74 L 218.44,177.87 L 215.14,177.96 L 211.82,178.00 L 208.49,177.99 L 205.18,177.92 L 201.90,177.81 L 198.66,177.65 L 195.48,177.44 L 192.38,177.18 L 189.38,176.88 L 186.48,176.53 L 183.71,176.14 L 181.07,175.71 L 178.58,175.24 L 176.26,174.73 L 174.10,174.19 L 172.14,173.62 L 170.37,173.03 L 168.80,172.40" fill="none" stroke="#ad4319" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 166.30,171.09 L 175.33,171.50 L 171.09,178.75 Z" fill="#ad4319" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="145" y="177" font-size="14" fill="#ad4319" font-weight="700" text-anchor="start">J1</text>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">Equal links, a₁ = b = 0. J1 and J2 can turn independently.</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">For the upward TCP shown, hold J3 folded and J4 at 0°.</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J6 counter-rotates J1 to hold tool roll (ΔJ6 = −ΔJ1).</text>
+<text x="0" y="264" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">J5 counter-rotates J2 to keep the tool upright (ΔJ5 = −ΔJ2).</text>
+</g>
+<g transform="translate(40,933)" role="group"><title>Wrist pole at J5 = 0°</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Wrist pole at J5 = 0°</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">WristZero</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Side view</text>
+<path d="M68,168 v5 a20,4.7 0 0 0 40,0 v-5 Z" fill="#b2c1c7" stroke="#536a76" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="88" cy="168" rx="20" ry="4.7" fill="#e2ebed" stroke="#536a76"/>
+<path d="M 88.00,164.00 L 88.00,149.00" fill="none" stroke="#536a76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 88.00,164.00 L 88.00,149.00" fill="none" stroke="#cfdadd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 88.00,149.00 L 110.00,150.00" fill="none" stroke="#536a76" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 88.00,149.00 L 110.00,150.00" fill="none" stroke="#cfdadd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 110.00,150.00 L 175.00,99.00" fill="none" stroke="#265e5b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 110.00,150.00 L 175.00,99.00" fill="none" stroke="#77bab0" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 175.00,99.00 L 319.00,99.00" fill="none" stroke="#3e607c" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 175.00,99.00 L 319.00,99.00" fill="none" stroke="#9eb7cb" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="110.00" cy="150.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<circle cx="175.00" cy="99.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 319.00,99.00 L 428.00,99.00" fill="none" stroke="#93a8ad" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 193.00,99.00 L 240.00,99.00" fill="none" stroke="white" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 193.00,99.00 L 232.85,99.00" fill="none" stroke="#223e49" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 240.00,99.00 L 229.00,104.72 L 229.00,93.28 Z" fill="#223e49" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 319.00,99.00 L 378.00,99.00" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 319.00,99.00 L 371.50,99.00" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 378.00,99.00 L 368.00,104.20 L 368.00,93.80 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="319.00" cy="99.00" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="354" y="80" font-size="14" fill="#713c99" font-weight="700" text-anchor="middle">TCP +Z, +J6</text>
+<text x="216" y="80" font-size="15" fill="#223e49" font-weight="700" text-anchor="middle">+J4</text>
+<text x="308" y="153" font-size="19" fill="#223e49" font-weight="700" text-anchor="middle">J4 + J6 = constant</text>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">Hold J1, J2 and J3 fixed, with J5 at 0°.</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">Turn J4 by +10° and J6 by −10°, for example.</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">The TCP pose stays fixed because ΔJ6 = −ΔJ4.</text>
+</g>
+<g transform="translate(590,933)" role="group"><title>Wrist pole at J5 = ±180°</title>
+<text x="0" y="23" font-size="23" fill="#223e49" font-weight="700" text-anchor="start">Wrist pole at J5 = ±180°</text>
+<text x="1" y="45" font-size="13" fill="#49616c" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono, monospace">WristPi</text>
+<text x="490" y="44" font-size="13" fill="#49616c" font-weight="400" text-anchor="end">Side view</text>
+<path d="M68,168 v5 a20,4.7 0 0 0 40,0 v-5 Z" fill="#b2c1c7" stroke="#536a76" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="88" cy="168" rx="20" ry="4.7" fill="#e2ebed" stroke="#536a76"/>
+<path d="M 88.00,164.00 L 88.00,149.00" fill="none" stroke="#536a76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 88.00,164.00 L 88.00,149.00" fill="none" stroke="#cfdadd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 88.00,149.00 L 110.00,150.00" fill="none" stroke="#536a76" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 88.00,149.00 L 110.00,150.00" fill="none" stroke="#cfdadd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 110.00,150.00 L 175.00,99.00" fill="none" stroke="#265e5b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 110.00,150.00 L 175.00,99.00" fill="none" stroke="#77bab0" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 175.00,99.00 L 319.00,99.00" fill="none" stroke="#3e607c" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 175.00,99.00 L 319.00,99.00" fill="none" stroke="#9eb7cb" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="110.00" cy="150.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<circle cx="175.00" cy="99.00" r="6" fill="#f7fafb" stroke="#265e5b" stroke-width="1.6"/>
+<path d="M 319.00,99.00 L 428.00,99.00" fill="none" stroke="#93a8ad" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<path d="M 193.00,99.00 L 240.00,99.00" fill="none" stroke="white" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 193.00,99.00 L 232.85,99.00" fill="none" stroke="#223e49" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 240.00,99.00 L 229.00,104.72 L 229.00,93.28 Z" fill="#223e49" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 319.00,99.00 L 264.00,99.00" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 319.00,99.00 L 270.50,99.00" fill="none" stroke="#713c99" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 264.00,99.00 L 274.00,93.80 L 274.00,104.20 Z" fill="#713c99" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="319.00" cy="99.00" r="6.2" fill="#ad4319" stroke="#fff" stroke-width="1.4"/>
+<text x="280" y="80" font-size="14" fill="#713c99" font-weight="700" text-anchor="middle">TCP +Z, +J6</text>
+<text x="216" y="80" font-size="15" fill="#223e49" font-weight="700" text-anchor="middle">+J4</text>
+<text x="308" y="153" font-size="19" fill="#223e49" font-weight="700" text-anchor="middle">J4 − J6 = constant</text>
+<text x="0" y="201" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">Hold J1, J2 and J3 fixed, with J5 at +180° or −180°.</text>
+<text x="0" y="222" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">Turn J4 by +10° and J6 by +10°, for example.</text>
+<text x="0" y="243" font-size="16" fill="#223e49" font-weight="400" text-anchor="start">The TCP pose stays fixed because ΔJ6 = ΔJ4.</text>
+</g>
+<path d="M 40.00,1193.00 L 1080.00,1193.00" fill="none" stroke="#cbdadd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="1215" font-size="14" fill="#49616c" font-weight="400" text-anchor="start">J1–J6 are OPW model angles. ΔJ is a change in angle. Each example holds the full TCP pose fixed, within joint limits.</text>
+<text x="40" y="1236" font-size="14" fill="#49616c" font-weight="400" text-anchor="start">The tool frame is aligned with the flange. L₁ and L₂ are effective link lengths. Other tool directions can require all three wrist joints to adjust.</text>
+</g></svg>
