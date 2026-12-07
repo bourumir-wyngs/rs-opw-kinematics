@@ -136,7 +136,7 @@ impl UrdfChain {
     ///
     /// # Panics
     ///
-    /// Manually changing `parameters.offsets` to values outside ±2π or to
+    /// Manually changing `parameters.offsets` to values outside ±8π or to
     /// non-finite values causes [`OPWKinematics::new_with_constraints`] to panic.
     pub fn to_robot(&self, sorting_weight: f64) -> Result<Tool, ParameterError> {
         let mut from = [0.0; 6];

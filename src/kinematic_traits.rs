@@ -53,6 +53,30 @@ pub const CONSTRAINT_CENTERED: Joints = [f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0];
 /// given point).
 pub type Solutions = Vec<Joints>;
 
+/// Builds a kinematics solver from a robot's parameters.
+///
+/// ```
+/// use rs_opw_kinematics::constraints::{BY_PREV, Constraints};
+/// use rs_opw_kinematics::kinematic_traits::{Kinematics, RobotBuilder};
+/// use rs_opw_kinematics::parameters::opw_kinematics::Parameters;
+///
+/// let parameters = Parameters::igus_rebel();
+/// assert!(parameters.build_ik(None).constraints().is_none());
+///
+/// let limits = Constraints::new([-1.0; 6], [1.0; 6], BY_PREV);
+/// let robot = parameters.build_ik(Some(limits));
+/// let constraints = robot.constraints().as_ref().unwrap();
+/// assert!(constraints.compliant(&[0.0; 6]));
+/// assert!(!constraints.compliant(&[2.0; 6]));
+/// ```
+pub trait RobotBuilder {
+    /// The solver produced by this builder.
+    type Engine: Kinematics;
+
+    /// Builds a solver with optional joint constraints.
+    fn build_ik(&self, constraints: Option<Constraints>) -> Self::Engine;
+}
+
 /// Defines agreed functionality of direct and inverse kinematics.
 pub trait Kinematics: Send + Sync {
     /// Find inverse kinematics (joint position) for this glam-backed f64 pose.

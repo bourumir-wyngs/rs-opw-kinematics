@@ -2,6 +2,10 @@
 
 pub mod opw_kinematics {
     use crate::utils::deg;
+    use std::f64::consts::PI;
+    use std::ops::RangeInclusive;
+
+    pub(crate) const JOINT_OFFSET_RANGE: RangeInclusive<f64> = -8.0 * PI..=8.0 * PI;
 
     /// Parameters for the robot. See [parameters_robots.rs](parameters_robots.rs) for examples of concrete robot models.
     #[derive(Debug, Clone, Copy)]
@@ -32,7 +36,7 @@ pub mod opw_kinematics {
 
         /// Offsets applied to each joint angle to adjust the reference zero position.
         /// There are 6 values corresponding to each joint in a 6-DOF robot.
-        /// Each offset must be finite and within [-2π, 2π] radians (±360°), inclusive.
+        /// Each offset must be finite and within [-8π, 8π] radians (±1440°), inclusive.
         pub offsets: [f64; 6],
 
         /// Specifies the direction of positive rotation from the zero angle for each joint.
