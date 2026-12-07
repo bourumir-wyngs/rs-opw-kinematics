@@ -83,6 +83,7 @@ impl CollisionTask<'_> {
                 self.shape_j,
             )
             .expect(SUPPORTED)
+            .intersecting
         } else {
             // Check if the bounding boxe of the object i, enlarged by r_min, touches
             // the object j. If not, objects are more than r_min apart.
@@ -104,11 +105,13 @@ impl CollisionTask<'_> {
                 bg_shape,
             )
             .expect(SUPPORTED)
+            .intersecting
             {
                 false
             } else {
                 parry3d::query::distance(&transform_i, self.shape_i, &transform_j, self.shape_j)
                     .expect(SUPPORTED)
+                    .distance
                     <= r_min
             }
         };

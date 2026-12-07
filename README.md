@@ -241,6 +241,9 @@ and inverse kinematics accepts the same type.
 `Pose::from_parts` normalizes the rotation. The `translation` and `rotation` fields are public for
 direct access, but callers that mutate `pose.rotation` directly must keep it as a finite, normalized
 quaternion. Use the `rs_opw_kinematics::glam` re-export in downstream code so your vector and quaternion types match the crate API.
+The crate shares `glam` 0.33 with Bevy 0.20 and Parry 0.31. If you also
+load collision meshes through `rs-read-trimesh` directly, disable its default
+features and enable `use-parry-31` so both crates use the same `TriMesh` type.
 
 ```rust
 use rs_opw_kinematics::glam::{DQuat, DVec3};
@@ -258,9 +261,8 @@ println!("TCP z = {:.3}", pose.translation.z);
 
 - Visualization is now opt-in. Enable `features = ["visualization"]` in your
   dependency or pass `--features visualization` when running graphical examples.
-- Geometry and visualization now share `glam` 0.32.1 with Bevy 0.19 and
-  Parry 0.27. Prefer `rs_opw_kinematics::glam` imports; if you depend on
-  `glam` directly, use `glam = "0.32.1"`.
+- Version 3.0 shared `glam` 0.32.1 with Bevy 0.19 and Parry 0.27.
+  Prefer `rs_opw_kinematics::glam` imports across crate upgrades.
 - Remove uses of `kinematic_traits::Singularity` and
   `Kinematics::kinematic_singularity`, including this method in custom trait
   implementations. Wrist singularities are handled inside the inverse solver.
