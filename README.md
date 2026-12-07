@@ -23,6 +23,8 @@ Angerer, and Michael Hofbaur. The paper is [available on ResearchGate](https://w
 the similar C++ project, [Jmeyer1292/opw_kinematics](https://github.com/Jmeyer1292/opw_kinematics), which served as a reference implementation for generating
 data for the test suite. This documentation also incorporates the robot diagram from that project.
 
+The project support robots with spherical wrist (three concurrent axes of the wrist intersect at a single point).
+
 # Features
 
 - rs-opw-kinematics is written entirely in Rust (not a C++ binding) and deployable via Cargo.
