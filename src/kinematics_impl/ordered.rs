@@ -113,7 +113,7 @@ impl OPWKinematics {
                     searched,
                     results[start].meta.branch,
                 );
-                for index in indices.clone() {
+                for index in indices.start..indices.end {
                     let slot = &mut results[index + 4 * choice.wrist as usize];
                     if slot.meta.geometry == GeometryStatus::NoRealRoot {
                         continue;
