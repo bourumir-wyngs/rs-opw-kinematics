@@ -43,7 +43,21 @@ pub enum Recovery {
     FreeJ1Search,
     /// A free-arm search selected the shoulder angle J2.
     FreeJ2Search,
-    /// The coupled wrist phase determined the selected J4/J6 pair.
+    /// The solver chose J4 and J6 together using the wrist-pole equations.
+    ///
+    /// At a wrist pole with J1–J3 fixed, the target orientation determines
+    /// one combination of J4 and J6, called the *wrist phase*. The following
+    /// angles are in OPW model coordinates.
+    ///
+    /// - At `J5 = 0`, the target fixes `J4 + J6`. Increasing J4 by 10° and
+    ///   decreasing J6 by 10° preserves the tool orientation.
+    /// - At `J5 = ±π`, the target fixes `J4 - J6`. Increasing both J4 and
+    ///   J6 by 10° preserves the tool orientation.
+    ///
+    /// The phase is defined modulo a full turn. The solver uses the reference
+    /// angles and any J4/J6 limits to choose which pair to store. It can also
+    /// use this recovery near a pole, where solving for J4 and J6 separately
+    /// is numerically unstable.
     WristPhase,
 }
 
