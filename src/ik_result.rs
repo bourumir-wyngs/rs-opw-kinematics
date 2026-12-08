@@ -199,7 +199,7 @@ impl IKResult {
         let Some(constraints) = constraints else {
             return;
         };
-        for joint in Joint::ALL {
+        for joint in JointSet::all() {
             let index = joint.index();
             let Some(margin) = constraints.joint_margin(index, constraint_joints[index]) else {
                 continue;

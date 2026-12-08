@@ -1,3 +1,4 @@
+use enumset::{EnumSet, EnumSetType};
 use std::fmt;
 
 use super::{Branch, GeometryStatus};
@@ -12,7 +13,8 @@ use super::{Branch, GeometryStatus};
 ///
 #[doc = include_str!("../../documentation/opw-singularities.svg")]
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, EnumSetType, Hash)]
+#[enumset(repr = "u8")]
 pub enum Singularity {
     /// The wrist center lies on the base axis. J1 can turn with J2 and J3 fixed,
     /// and J4–J6 adjust as needed to preserve the tool orientation.
@@ -37,7 +39,8 @@ pub enum Singularity {
 
 /// A recovery method used to obtain the joint values stored in a branch slot.
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, EnumSetType, Hash)]
+#[enumset(repr = "u8")]
 pub enum Recovery {
     /// A free-arm search selected the base angle J1.
     FreeJ1Search,
@@ -63,7 +66,8 @@ pub enum Recovery {
 
 /// One of the six rotary joints, numbered from the base to the flange.
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, EnumSetType, Hash)]
+#[enumset(repr = "u8")]
 pub enum Joint {
     /// First joint.
     J1,
@@ -80,117 +84,75 @@ pub enum Joint {
 }
 
 impl Joint {
-    pub(super) const ALL: [Self; 6] = [Self::J1, Self::J2, Self::J3, Self::J4, Self::J5, Self::J6];
-
     /// Returns the zero-based index into a [`Joints`](crate::kinematic_traits::Joints) array.
     pub const fn index(self) -> usize {
         self as usize
     }
 }
 
-// Each set has at most eight members. Only typed members can enter its byte.
-macro_rules! define_set {
-    ($(#[$doc:meta])* $set:ident($item:ident), |$member:ident| $index:expr, $members:expr) => {
-        $(#[$doc])*
-        #[repr(transparent)]
-        #[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
-        pub struct $set(u8);
+/// Singularities present in a branch, in [`Singularity`] declaration order.
+pub type SingularitySet = EnumSet<Singularity>;
 
-        impl $set {
-            const fn bit($member: $item) -> u8 {
-                1 << $index
-            }
+/// Recovery methods used by a representative, in [`Recovery`] declaration order.
+pub type RecoverySet = EnumSet<Recovery>;
 
-            /// An empty set.
-            pub const fn empty() -> Self {
-                Self(0)
-            }
+/// Rotary joints in J1 through J6 order.
+pub type JointSet = EnumSet<Joint>;
 
-            /// Returns whether the set has no members.
-            pub const fn is_empty(self) -> bool {
-                self.0 == 0
-            }
+/// Analytical branches in the order of [`Branch::index`].
+#[repr(transparent)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BranchSet(u8);
 
-            /// Returns whether the given member belongs to this set.
-            pub const fn contains(self, member: $item) -> bool {
-                self.0 & Self::bit(member) != 0
-            }
+impl BranchSet {
+    /// An empty set.
+    pub const fn empty() -> Self {
+        Self(0)
+    }
 
-            /// Adds a member. Adding the same member twice leaves the set unchanged.
-            pub fn insert(&mut self, member: $item) {
-                self.0 |= Self::bit(member);
-            }
+    /// Returns whether the set has no branches.
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
 
-            /// Removes a member if present.
-            pub fn remove(&mut self, member: $item) {
-                self.0 &= !Self::bit(member);
-            }
+    /// Returns whether the given branch belongs to the set.
+    pub const fn contains(self, branch: Branch) -> bool {
+        self.0 & (1 << branch.index()) != 0
+    }
 
-            /// Yields the members present in ascending index order.
-            pub fn iter(self) -> impl Iterator<Item = $item> {
-                ($members).filter(move |&member| self.contains(member))
-            }
-        }
+    /// Adds a branch to the set.
+    pub fn insert(&mut self, branch: Branch) {
+        self.0 |= 1 << branch.index();
+    }
 
-        impl FromIterator<$item> for $set {
-            fn from_iter<I: IntoIterator<Item = $item>>(members: I) -> Self {
-                let mut set = Self::empty();
-                for member in members {
-                    set.insert(member);
-                }
-                set
-            }
-        }
+    /// Removes a branch if present.
+    pub fn remove(&mut self, branch: Branch) {
+        self.0 &= !(1 << branch.index());
+    }
 
-        impl fmt::Debug for $set {
-            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.debug_set().entries(self.iter()).finish()
-            }
-        }
-    };
+    /// Yields the branches present in ascending result-array index order.
+    pub fn iter(self) -> impl Iterator<Item = Branch> {
+        Branch::ALL
+            .into_iter()
+            .filter(move |&branch| self.contains(branch))
+    }
 }
 
-define_set!(
-    /// Singularities present in a branch, in [`Singularity`] declaration order.
-    SingularitySet(Singularity),
-    |s| s as u8,
-    [
-        Singularity::FreeJ1,
-        Singularity::FreeJ2,
-        Singularity::ExtendedElbow,
-        Singularity::FoldedElbow,
-        Singularity::ShoulderCylinderBoundary,
-        Singularity::WristZero,
-        Singularity::WristPi,
-    ]
-    .into_iter()
-);
+impl FromIterator<Branch> for BranchSet {
+    fn from_iter<I: IntoIterator<Item = Branch>>(branches: I) -> Self {
+        let mut set = Self::empty();
+        for branch in branches {
+            set.insert(branch);
+        }
+        set
+    }
+}
 
-define_set!(
-    /// Recovery methods used by a representative, in [`Recovery`] declaration order.
-    RecoverySet(Recovery),
-    |r| r as u8,
-    [
-        Recovery::FreeJ1Search,
-        Recovery::FreeJ2Search,
-        Recovery::WristPhase
-    ]
-    .into_iter()
-);
-
-define_set!(
-    /// Analytical branches in the order of [`Branch::index`].
-    BranchSet(Branch),
-    |branch| branch.index(),
-    Branch::ALL.into_iter()
-);
-
-define_set!(
-    /// Rotary joints in J1 through J6 order.
-    JointSet(Joint),
-    |joint| joint.index(),
-    Joint::ALL.into_iter()
-);
+impl fmt::Debug for BranchSet {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_set().entries(self.iter()).finish()
+    }
+}
 
 /// The outcome of checking one joint's configured angular range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,9 +176,11 @@ pub struct JointLimitChecks {
 impl JointLimitChecks {
     /// Returns the outcome for one joint.
     pub const fn status(self, joint: Joint) -> JointLimitStatus {
-        if self.violated.contains(joint) {
+        // EnumSet maps each joint discriminant to its bit in the u8 representation.
+        let bit = 1 << joint.index();
+        if self.violated.as_repr() & bit != 0 {
             JointLimitStatus::Violated
-        } else if self.checked.contains(joint) {
+        } else if self.checked.as_repr() & bit != 0 {
             JointLimitStatus::WithinLimits
         } else {
             JointLimitStatus::Unchecked
@@ -278,8 +242,8 @@ impl JointLimitChecks {
 /// let meta = IKMetadata {
 ///     branch: principal,
 ///     geometry: GeometryStatus::Verified,
-///     singularities: [Singularity::WristZero].into_iter().collect(),
-///     recovery: [Recovery::WristPhase].into_iter().collect(),
+///     singularities: Singularity::WristZero.into(),
+///     recovery: Recovery::WristPhase.into(),
 ///     family: [principal, flipped].into_iter().collect(),
 ///     limits,
 ///     limiting_joint: Some(Joint::J3),
@@ -331,8 +295,10 @@ mod tests {
     fn family_and_singularities_retain_distinct_members_in_order() {
         let principal = Branch::new(Shoulder::Second, Elbow::Positive, Wrist::Principal);
         let flipped = Branch::new(Shoulder::Second, Elbow::Positive, Wrist::Flipped);
-        let family: BranchSet = [flipped, principal, flipped].into_iter().collect();
+        let mut family: BranchSet = [flipped, principal, flipped].into_iter().collect();
         assert_eq!(family.iter().map(Branch::index).collect::<Vec<_>>(), [2, 6]);
+        family.remove(principal);
+        assert_eq!(family.iter().collect::<Vec<_>>(), [flipped]);
 
         let mut singularities = SingularitySet::empty();
         singularities.insert(Singularity::WristZero);
