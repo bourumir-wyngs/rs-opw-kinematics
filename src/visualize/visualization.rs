@@ -844,7 +844,7 @@ fn show_branch(context: &egui::Context, branch: Option<Branch>) {
             Some(value) => format!("{name}: {value:?}"),
             None => format!("{name}: unavailable"),
         };
-        ui.add(egui::Label::new(text).selectable(false));
+        ui.add(egui::Label::new(text).extend().selectable(false));
     }
 
     egui::Area::new(egui::Id::new("robot_branch"))
@@ -853,6 +853,7 @@ fn show_branch(context: &egui::Context, branch: Option<Branch>) {
         .interactable(false)
         .show(context, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_min_width(118.0);
                 row(ui, "Shoulder", branch.map(Branch::shoulder));
                 row(ui, "Elbow", branch.map(Branch::elbow));
                 row(ui, "Wrist", branch.map(Branch::wrist));
@@ -967,25 +968,45 @@ mod tests {
             .get_mut()
             .clone();
         let panel = |app: &mut App| {
-            context.run_ui(Default::default(), |_| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            context.run_ui(input, |_| {
                 app.world_mut().run_schedule(EguiPrimaryContextPass);
             })
         };
         // egui measures new areas in their first frame before painting them.
         panel(&mut app).drop_without_applying_deltas();
         let assert_rows = |app: &mut App, expected: [&str; 3]| {
-            let output = panel(app);
-            let positions = expected.map(|label| {
-                output.shapes.iter().find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
-                    _ => None,
-                })
-            });
-            output.drop_without_applying_deltas();
-            let center = context.content_rect().center();
+            let mut output = panel(app);
+            output.textures_delta.clear();
+            let area = context
+                .memory(|memory| memory.area_rect(egui::Id::new("robot_branch")))
+                .unwrap();
+            let screen = context.content_rect();
+            let center = screen.center();
             let mut previous_y = f32::NEG_INFINITY;
-            for (label, position) in expected.into_iter().zip(positions) {
-                let position = position.unwrap_or_else(|| panic!("missing branch row {label:?}"));
+            for label in expected {
+                let text = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(text) if text.galley.text() == label => Some(text),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("missing branch row {label:?}"));
+                assert_eq!(text.galley.rows.len(), 1, "wrapped branch row {label:?}");
+                assert!(!text.galley.elided, "truncated branch row {label:?}");
+                assert!(
+                    area.intersect(screen)
+                        .contains_rect(text.visual_bounding_rect()),
+                    "clipped branch row {label:?}"
+                );
+                let position = text.pos;
                 assert!(
                     position.x > center.x && position.y < center.y,
                     "{label}: {position:?}"
