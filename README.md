@@ -905,7 +905,7 @@ It is not intended as a production feature. Using Bevy, the visualization will d
 (mounted on its base and equipped with the tool), various environment objects, and a selection of handles to
 manipulate the robot.
 
-The label in the top-right corner shows the displayed robot's shoulder, elbow, and wrist branch.
+The list in the top-right corner shows the displayed robot's branch, with one row each for shoulder, elbow, and wrist.
 It follows the arm as you move joint sliders, change the TCP, or play back joint positions.
 
 In the visualization window, you can adjust joint positions for forward kinematics or set the tool center point using

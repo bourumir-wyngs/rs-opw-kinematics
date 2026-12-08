@@ -839,22 +839,23 @@ fn control_panel(
 }
 
 fn show_branch(context: &egui::Context, branch: Option<Branch>) {
+    fn row(ui: &mut egui::Ui, name: &str, value: Option<impl std::fmt::Debug>) {
+        let text = match value {
+            Some(value) => format!("{name}: {value:?}"),
+            None => format!("{name}: unavailable"),
+        };
+        ui.add(egui::Label::new(text).selectable(false));
+    }
+
     egui::Area::new(egui::Id::new("robot_branch"))
         .anchor(egui::Align2::RIGHT_TOP, [-8.0, 8.0])
         .order(egui::Order::Foreground)
         .interactable(false)
         .show(context, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
-                let label = match branch {
-                    Some(branch) => format!(
-                        "{:?} shoulder · {:?} elbow · {:?} wrist",
-                        branch.shoulder(),
-                        branch.elbow(),
-                        branch.wrist()
-                    ),
-                    None => String::from("Branch unavailable"),
-                };
-                ui.add(egui::Label::new(label).selectable(false));
+                row(ui, "Shoulder", branch.map(Branch::shoulder));
+                row(ui, "Elbow", branch.map(Branch::elbow));
+                row(ui, "Wrist", branch.map(Branch::wrist));
             });
         });
 }
@@ -965,7 +966,6 @@ mod tests {
             .unwrap()
             .get_mut()
             .clone();
-        app.update();
         let panel = |app: &mut App| {
             context.run_ui(Default::default(), |_| {
                 app.world_mut().run_schedule(EguiPrimaryContextPass);
@@ -973,31 +973,50 @@ mod tests {
         };
         // egui measures new areas in their first frame before painting them.
         panel(&mut app).drop_without_applying_deltas();
-        for (command, expected) in [
-            (None, "First shoulder · Positive elbow · Principal wrist"),
-            (
-                Some([0.0, -50.0, -135.0, 0.0, -45.0, 0.0]),
-                "Second shoulder · Negative elbow · Flipped wrist",
-            ),
-        ] {
-            if let Some(degrees) = command {
-                handle.set_joint_angles(degrees).unwrap();
-                app.update();
-            }
-            let output = panel(&mut app);
-            let position = output.shapes.iter().find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.text() == expected => Some(text.pos),
-                _ => None,
+        let assert_rows = |app: &mut App, expected: [&str; 3]| {
+            let output = panel(app);
+            let positions = expected.map(|label| {
+                output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
+                    _ => None,
+                })
             });
             output.drop_without_applying_deltas();
-            let position =
-                position.unwrap_or_else(|| panic!("missing branch overlay {expected:?}"));
             let center = context.content_rect().center();
-            assert!(
-                position.x > center.x && position.y < center.y,
-                "{position:?}"
-            );
-        }
+            let mut previous_y = f32::NEG_INFINITY;
+            for (label, position) in expected.into_iter().zip(positions) {
+                let position = position.unwrap_or_else(|| panic!("missing branch row {label:?}"));
+                assert!(
+                    position.x > center.x && position.y < center.y,
+                    "{label}: {position:?}"
+                );
+                assert!(position.y > previous_y, "{label} is out of row order");
+                previous_y = position.y;
+            }
+        };
+        assert_rows(
+            &mut app,
+            [
+                "Shoulder: unavailable",
+                "Elbow: unavailable",
+                "Wrist: unavailable",
+            ],
+        );
+
+        app.update();
+        assert_rows(
+            &mut app,
+            ["Shoulder: First", "Elbow: Positive", "Wrist: Principal"],
+        );
+
+        handle
+            .set_joint_angles([0.0, -50.0, -135.0, 0.0, -45.0, 0.0])
+            .unwrap();
+        app.update();
+        assert_rows(
+            &mut app,
+            ["Shoulder: Second", "Elbow: Negative", "Wrist: Flipped"],
+        );
     }
 
     #[test]
