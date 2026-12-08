@@ -1,7 +1,7 @@
 use super::ik_parity::assert_regular_parity;
 use crate::constraints::{BY_PREV, Constraints};
 use crate::ik_result::{
-    Branch, Elbow, GeometryStatus, Joint, JointLimitStatus, Recovery, Shoulder, Singularity, Wrist,
+    Branch, Elbow, GeometryStatus, JointLimitStatus, Recovery, Shoulder, Singularity, Wrist,
 };
 use crate::kinematic_traits::{J1, J2, J3, J4, J5, J6, Joints, Kinematics, Pose};
 use crate::kinematics_impl::OPWKinematics;
@@ -61,7 +61,7 @@ fn each_slot_matches_the_physical_branch_for_both_references() {
             assert_eq!(meta.family.iter().collect::<Vec<_>>(), [branch]);
             assert!(meta.singularities.is_empty() && meta.recovery.is_empty());
             assert!(meta.limits.checked().is_empty());
-            assert_eq!(meta.limiting_joint, None);
+            assert_eq!(meta.limiting_joint(), None);
             assert_eq!(slot.limit_margin_rad, f64::INFINITY);
         }
     }
@@ -135,8 +135,8 @@ fn checked_limits_retain_all_solutions_through_composed_wrappers() {
         } else {
             JointLimitStatus::Violated
         };
-        assert_eq!(slot.meta.limits.status(Joint::J3), expected);
-        assert_eq!(slot.meta.limiting_joint, Some(Joint::J3));
+        assert_eq!(slot.meta.limits.status(J3), expected);
+        assert_eq!(slot.meta.limiting_joint(), Some(J3));
         let margin = if positive { 0.3 } else { -1.3 };
         assert!((slot.limit_margin_rad - margin).abs() < 1e-8);
         assert!((slot.joints[J3] - slot.joints[J2] - underlying.joints[J3]).abs() < 1e-8);

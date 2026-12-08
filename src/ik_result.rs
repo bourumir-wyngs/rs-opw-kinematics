@@ -31,10 +31,12 @@
 use crate::constraints::Constraints;
 use crate::kinematic_traits::Joints;
 
+mod joint_set;
 mod metadata;
+pub use joint_set::{JointSet, JointSetIter};
 pub use metadata::{
-    BranchSet, IKMetadata, Joint, JointLimitChecks, JointLimitStatus, JointSet, Recovery,
-    RecoverySet, Singularity, SingularitySet,
+    BranchSet, IKMetadata, JointLimitChecks, JointLimitStatus, Recovery, RecoverySet, Singularity,
+    SingularitySet,
 };
 
 /// Radial root of the OPW shoulder equations in model coordinates.
@@ -194,14 +196,13 @@ impl IKResult {
         constraint_joints: &Joints,
     ) {
         self.meta.limits = JointLimitChecks::default();
-        self.meta.limiting_joint = None;
+        self.meta.set_limiting_joint(None);
         self.limit_margin_rad = f64::INFINITY;
         let Some(constraints) = constraints else {
             return;
         };
-        for joint in JointSet::all() {
-            let index = joint.index();
-            let Some(margin) = constraints.joint_margin(index, constraint_joints[index]) else {
+        for (joint, &angle) in constraint_joints.iter().enumerate() {
+            let Some(margin) = constraints.joint_margin(joint, angle) else {
                 continue;
             };
             let status = if margin >= 0.0 {
@@ -212,10 +213,10 @@ impl IKResult {
             self.meta.limits.set(joint, status);
             if margin < self.limit_margin_rad {
                 self.limit_margin_rad = margin;
-                self.meta.limiting_joint = Some(joint);
+                self.meta.set_limiting_joint(Some(joint));
             }
         }
-        if !self.meta.limits.checked().is_empty() && self.meta.limiting_joint.is_none() {
+        if !self.meta.limits.checked().is_empty() && self.meta.limiting_joint().is_none() {
             // Invalid bounds reject the candidate but supply no measurable clearance.
             self.limit_margin_rad = f64::NAN;
         }
@@ -225,15 +226,7 @@ impl IKResult {
         Self {
             joints: [f64::NAN; 6],
             limit_margin_rad: f64::NAN,
-            meta: IKMetadata {
-                branch,
-                geometry,
-                singularities: SingularitySet::empty(),
-                recovery: RecoverySet::empty(),
-                family: BranchSet::empty(),
-                limits: JointLimitChecks::default(),
-                limiting_joint: None,
-            },
+            meta: IKMetadata::new(branch, geometry),
         }
     }
 
@@ -252,8 +245,9 @@ mod tests {
 
     #[test]
     fn signed_margins_follow_periodic_and_absolute_joint_limits() {
-        use super::{GeometryStatus, IKResult, Joint, JointLimitStatus};
+        use super::{GeometryStatus, IKResult, JointLimitStatus};
         use crate::constraints::{BY_PREV, Constraints};
+        use crate::kinematic_traits::{J1, J3, J4, J5, J6};
         use std::f64::consts::{PI, TAU};
 
         let constraints = Constraints::new(
@@ -267,37 +261,31 @@ mod tests {
 
         slot.check_limits(Some(&constraints), &joints);
         assert_eq!(slot.limit_margin_rad, 1.0);
-        assert_eq!(slot.meta.limiting_joint, Some(Joint::J1)); // J2 ties.
-        assert_eq!(
-            slot.meta.limits.status(Joint::J5),
-            JointLimitStatus::Unchecked
-        );
-        assert_eq!(
-            slot.meta.limits.status(Joint::J6),
-            JointLimitStatus::Unchecked
-        );
+        assert_eq!(slot.meta.limiting_joint(), Some(J1)); // J2 ties.
+        assert_eq!(slot.meta.limits.status(J5), JointLimitStatus::Unchecked);
+        assert_eq!(slot.meta.limits.status(J6), JointLimitStatus::Unchecked);
         assert!(slot.meta.limits.violated().is_empty());
 
         joints[2] = 1.0 + TAU;
         joints[3] = TAU;
         slot.check_limits(Some(&constraints), &joints);
         assert_eq!(slot.limit_margin_rad, 0.0);
-        assert_eq!(slot.meta.limiting_joint, Some(Joint::J3));
+        assert_eq!(slot.meta.limiting_joint(), Some(J3));
         assert!(slot.meta.limits.violated().is_empty());
 
         joints[2] = TAU;
         joints[3] = TAU + 3.0;
         slot.check_limits(Some(&constraints), &joints);
         assert_eq!(slot.limit_margin_rad, -3.0);
-        assert_eq!(slot.meta.limiting_joint, Some(Joint::J4));
+        assert_eq!(slot.meta.limiting_joint(), Some(J4));
         assert_eq!(
             slot.meta.limits.violated().iter().collect::<Vec<_>>(),
-            [Joint::J3, Joint::J4]
+            [J3, J4]
         );
 
         slot.check_limits(None, &joints);
         assert_eq!(slot.limit_margin_rad, f64::INFINITY);
-        assert_eq!(slot.meta.limiting_joint, None);
+        assert_eq!(slot.meta.limiting_joint(), None);
         assert!(slot.meta.limits.checked().is_empty());
     }
 

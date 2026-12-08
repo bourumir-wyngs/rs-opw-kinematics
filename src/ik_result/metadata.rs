@@ -1,7 +1,8 @@
 use enumset::{EnumSet, EnumSetType};
 use std::fmt;
 
-use super::{Branch, GeometryStatus};
+use super::{Branch, GeometryStatus, JointSet};
+use crate::kinematic_traits::J6;
 
 /// A singularity in OPW model coordinates. Several can occur at the same pose.
 ///
@@ -64,40 +65,11 @@ pub enum Recovery {
     WristPhase,
 }
 
-/// One of the six rotary joints, numbered from the base to the flange.
-#[repr(u8)]
-#[derive(Debug, EnumSetType, Hash)]
-#[enumset(repr = "u8")]
-pub enum Joint {
-    /// First joint.
-    J1,
-    /// Second joint.
-    J2,
-    /// Third joint.
-    J3,
-    /// Fourth joint.
-    J4,
-    /// Fifth joint.
-    J5,
-    /// Sixth joint.
-    J6,
-}
-
-impl Joint {
-    /// Returns the zero-based index into a [`Joints`](crate::kinematic_traits::Joints) array.
-    pub const fn index(self) -> usize {
-        self as usize
-    }
-}
-
 /// Singularities present in a branch, in [`Singularity`] declaration order.
 pub type SingularitySet = EnumSet<Singularity>;
 
 /// Recovery methods used by a representative, in [`Recovery`] declaration order.
 pub type RecoverySet = EnumSet<Recovery>;
-
-/// Rotary joints in J1 through J6 order.
-pub type JointSet = EnumSet<Joint>;
 
 /// Analytical branches in the order of [`Branch::index`].
 #[repr(transparent)]
@@ -163,6 +135,8 @@ pub enum JointLimitStatus {
     WithinLimits,
     /// The angle lies outside the allowed range.
     Violated,
+    /// The supplied index is outside the six-element joint array.
+    InvalidJoint,
 }
 
 /// Per-joint limit outcomes. All six joints start unchecked with [`Default::default`].
@@ -174,21 +148,24 @@ pub struct JointLimitChecks {
 }
 
 impl JointLimitChecks {
-    /// Returns the outcome for one joint.
-    pub const fn status(self, joint: Joint) -> JointLimitStatus {
-        // EnumSet maps each joint discriminant to its bit in the u8 representation.
-        let bit = 1 << joint.index();
-        if self.violated.as_repr() & bit != 0 {
+    /// Returns the outcome for a zero-based joint index, or
+    /// [`InvalidJoint`](JointLimitStatus::InvalidJoint) for an index outside `J1..=J6`.
+    pub const fn status(self, joint: usize) -> JointLimitStatus {
+        if joint > J6 {
+            return JointLimitStatus::InvalidJoint;
+        }
+        if self.violated.contains(joint) {
             JointLimitStatus::Violated
-        } else if self.checked.as_repr() & bit != 0 {
+        } else if self.checked.contains(joint) {
             JointLimitStatus::WithinLimits
         } else {
             JointLimitStatus::Unchecked
         }
     }
 
-    /// Records the outcome for one joint, replacing any previous outcome.
-    pub fn set(&mut self, joint: Joint, status: JointLimitStatus) {
+    /// Records the outcome for a zero-based joint index. An out-of-range index or
+    /// the query-only [`InvalidJoint`](JointLimitStatus::InvalidJoint) leaves the checks unchanged.
+    pub fn set(&mut self, joint: usize, status: JointLimitStatus) {
         match status {
             JointLimitStatus::Unchecked => {
                 self.checked.remove(joint);
@@ -202,6 +179,7 @@ impl JointLimitChecks {
                 self.checked.insert(joint);
                 self.violated.insert(joint);
             }
+            JointLimitStatus::InvalidJoint => {}
         }
     }
 
@@ -229,25 +207,20 @@ impl JointLimitChecks {
 ///
 /// ```
 /// use rs_opw_kinematics::ik_result::{
-///     Branch, Elbow, GeometryStatus, IKMetadata, Joint, JointLimitChecks, JointLimitStatus,
-///     Recovery, Shoulder, Singularity, Wrist,
+///     Branch, Elbow, GeometryStatus, IKMetadata, JointLimitStatus, Recovery, Shoulder, Singularity,
+///     Wrist,
 /// };
+/// use rs_opw_kinematics::kinematic_traits::{J3, J4, J6, J_TOOL};
 ///
 /// let principal = Branch::new(Shoulder::Second, Elbow::Positive, Wrist::Principal);
 /// let flipped = Branch::new(Shoulder::Second, Elbow::Positive, Wrist::Flipped);
-/// let mut limits = JointLimitChecks::default();
-/// limits.set(Joint::J3, JointLimitStatus::Violated);
-/// limits.set(Joint::J4, JointLimitStatus::WithinLimits);
-///
-/// let meta = IKMetadata {
-///     branch: principal,
-///     geometry: GeometryStatus::Verified,
-///     singularities: Singularity::WristZero.into(),
-///     recovery: Recovery::WristPhase.into(),
-///     family: [principal, flipped].into_iter().collect(),
-///     limits,
-///     limiting_joint: Some(Joint::J3),
-/// };
+/// let mut meta = IKMetadata::new(principal, GeometryStatus::Verified);
+/// meta.singularities = Singularity::WristZero.into();
+/// meta.recovery = Recovery::WristPhase.into();
+/// meta.family = [principal, flipped].into_iter().collect();
+/// meta.limits.set(J3, JointLimitStatus::Violated);
+/// meta.limits.set(J4, JointLimitStatus::WithinLimits);
+/// meta.set_limiting_joint(Some(J3));
 ///
 /// // Identify the singularity and how the joint angles were recovered.
 /// assert!(meta.singularities.contains(Singularity::WristZero));
@@ -258,11 +231,12 @@ impl JointLimitChecks {
 /// assert_eq!(slots, [2, 6]);
 ///
 /// // Inspect one joint, list all violations, or read the joint with the smallest margin.
-/// assert_eq!(meta.limits.status(Joint::J4), JointLimitStatus::WithinLimits);
-/// assert_eq!(meta.limits.status(Joint::J6), JointLimitStatus::Unchecked);
-/// assert_eq!(meta.limits.status(Joint::J3), JointLimitStatus::Violated);
-/// assert_eq!(meta.limits.violated().iter().collect::<Vec<_>>(), [Joint::J3]);
-/// assert_eq!(meta.limiting_joint, Some(Joint::J3)); // None when no margin is finite.
+/// assert_eq!(meta.limits.status(J4), JointLimitStatus::WithinLimits);
+/// assert_eq!(meta.limits.status(J6), JointLimitStatus::Unchecked);
+/// assert_eq!(meta.limits.status(J3), JointLimitStatus::Violated);
+/// assert_eq!(meta.limits.violated().iter().collect::<Vec<_>>(), [J3]);
+/// assert_eq!(meta.limiting_joint(), Some(J3));
+/// assert_eq!(meta.limits.status(J_TOOL), JointLimitStatus::InvalidJoint);
 /// ```
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -281,15 +255,55 @@ pub struct IKMetadata {
     pub family: BranchSet,
     /// Limit outcomes for the stored joint angles.
     pub limits: JointLimitChecks,
-    /// Joint with the smallest signed limit margin, or `None` if no margin is
-    /// finite. Ties select the joint with the lowest index.
-    pub limiting_joint: Option<Joint>,
+    // A joint-array index or u8::MAX for None.
+    limiting_joint: u8,
+}
+
+impl IKMetadata {
+    /// Creates metadata for `branch` with the given `geometry` outcome.
+    /// The sets are empty, all joint limits are unchecked, and the limiting joint is `None`.
+    pub fn new(branch: Branch, geometry: GeometryStatus) -> Self {
+        Self {
+            branch,
+            geometry,
+            singularities: SingularitySet::empty(),
+            recovery: RecoverySet::empty(),
+            family: BranchSet::empty(),
+            limits: JointLimitChecks::default(),
+            limiting_joint: u8::MAX,
+        }
+    }
+
+    /// Returns the zero-based joint index with the smallest signed limit margin,
+    /// or `None` when no joint has a measured margin. Ties select the lowest index.
+    /// The returned index can be used directly in a [`Joints`](crate::kinematic_traits::Joints) array.
+    pub const fn limiting_joint(&self) -> Option<usize> {
+        if self.limiting_joint == u8::MAX {
+            None
+        } else {
+            Some(self.limiting_joint as usize)
+        }
+    }
+
+    /// Records a limiting joint in `J1..=J6`. Passing `None` clears it.
+    /// Passing an out-of-range index preserves the previously recorded value.
+    pub fn set_limiting_joint(&mut self, joint: Option<usize>) {
+        match joint {
+            None => self.limiting_joint = u8::MAX,
+            Some(index) if index <= J6 => self.limiting_joint = index as u8,
+            Some(_) => {}
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ik_result::{Elbow, Shoulder, Wrist};
+    use crate::kinematic_traits::{J_BASE, J_TOOL, J1, J4, J6};
+
+    const INVALID_INDICES: [usize; 7] =
+        [J6 + 1, J_TOOL, J_BASE, 0xff, 256 + J4, 256 + J6, usize::MAX];
 
     #[test]
     fn family_and_singularities_retain_distinct_members_in_order() {
@@ -321,23 +335,73 @@ mod tests {
         use JointLimitStatus::{Unchecked, Violated, WithinLimits};
 
         let mut limits = JointLimitChecks::default();
-        assert_eq!(limits.status(Joint::J4), Unchecked);
-        limits.set(Joint::J6, WithinLimits);
-        limits.set(Joint::J4, Violated);
-        assert_eq!(limits.status(Joint::J4), Violated);
-        assert_eq!(
-            limits.checked().iter().collect::<Vec<_>>(),
-            [Joint::J4, Joint::J6]
-        );
-        assert_eq!(limits.violated().iter().collect::<Vec<_>>(), [Joint::J4]);
+        assert_eq!(limits.status(J4), Unchecked);
+        limits.set(J6, WithinLimits);
+        limits.set(J4, Violated);
+        assert_eq!(limits.status(J4), Violated);
+        assert_eq!(limits.checked().iter().collect::<Vec<_>>(), [J4, J6]);
+        assert_eq!(limits.violated().iter().collect::<Vec<_>>(), [J4]);
 
-        limits.set(Joint::J4, WithinLimits);
-        assert_eq!(limits.status(Joint::J4), WithinLimits);
+        limits.set(J4, WithinLimits);
+        assert_eq!(limits.status(J4), WithinLimits);
         assert!(limits.violated().is_empty());
-        limits.set(Joint::J4, Violated);
-        limits.set(Joint::J4, Unchecked);
-        assert_eq!(limits.status(Joint::J4), Unchecked);
+        limits.set(J4, Violated);
+        limits.set(J4, Unchecked);
+        assert_eq!(limits.status(J4), Unchecked);
         assert!(limits.violated().is_empty());
-        assert_eq!(limits.checked().iter().collect::<Vec<_>>(), [Joint::J6]);
+        assert_eq!(limits.checked().iter().collect::<Vec<_>>(), [J6]);
+    }
+
+    #[test]
+    fn joint_sets_ignore_indices_outside_the_six_axes() {
+        let mut joints: JointSet = [J4, J1, J4].into_iter().chain(INVALID_INDICES).collect();
+        assert_eq!(joints.iter().collect::<Vec<_>>(), [J1, J4]);
+        for index in INVALID_INDICES {
+            assert!(!joints.contains(index));
+            assert!(!joints.insert(index));
+            assert!(!joints.remove(index));
+        }
+        assert_eq!(joints.iter().collect::<Vec<_>>(), [J1, J4]);
+        assert!(joints.insert(J6));
+        assert!(!joints.insert(J6));
+        assert!(joints.remove(J6));
+        assert!(!joints.remove(J6));
+    }
+
+    #[test]
+    fn invalid_limit_queries_and_updates_preserve_recorded_outcomes() {
+        use JointLimitStatus::{InvalidJoint, Unchecked, Violated, WithinLimits};
+
+        let mut limits = JointLimitChecks::default();
+        limits.set(J4, Violated);
+        limits.set(J6, WithinLimits);
+        let expected = limits;
+        for index in INVALID_INDICES {
+            assert_eq!(limits.status(index), InvalidJoint);
+            for status in [Unchecked, WithinLimits, Violated, InvalidJoint] {
+                limits.set(index, status);
+                assert_eq!(limits, expected);
+            }
+        }
+        for joint in J1..=J6 {
+            limits.set(joint, InvalidJoint);
+            assert_eq!(limits, expected);
+        }
+    }
+
+    #[test]
+    fn limiting_joint_round_trips_valid_indices_and_only_none_clears_it() {
+        let mut meta = IKMetadata::new(Branch::ALL[0], GeometryStatus::Verified);
+        assert_eq!(meta.limiting_joint(), None);
+        for joint in J1..=J6 {
+            meta.set_limiting_joint(Some(joint));
+            assert_eq!(meta.limiting_joint(), Some(joint));
+            for index in INVALID_INDICES {
+                meta.set_limiting_joint(Some(index));
+                assert_eq!(meta.limiting_joint(), Some(joint));
+            }
+        }
+        meta.set_limiting_joint(None);
+        assert_eq!(meta.limiting_joint(), None);
     }
 }

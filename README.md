@@ -204,21 +204,25 @@ fn report_wrist_family(meta: &IKMetadata) {
 
 ### Joint limits and clearance
 
-`meta.limits.status(Joint::J4)` returns `Unchecked`, `WithinLimits` (including the boundary),
-or `Violated`. Use `meta.limits.checked().iter()` to see which joints were evaluated and
-`meta.limits.violated().iter()` to list the violations in J1–J6 order. An empty violation set
-means every checked limit passed. The checked set can also be empty.
+Joint-limit diagnostics use the same zero-based `J1`–`J6` constants from `kinematic_traits`
+as the joint array. For example, `J4` selects both `slot.joints[J4]` and its limit status
+in `meta.limits.status(J4)`. The status is `Unchecked`, `WithinLimits` (including the
+boundary), or `Violated`. For an index outside `0..6`, `status` returns
+`JointLimitStatus::InvalidJoint`. Setters ignore such indices.
+Use `meta.limits.checked().iter()` to see which joints were evaluated and
+`meta.limits.violated().iter()` to list the violated joint indices in J1–J6 order. An empty
+violation set means every checked limit passed. The checked set can also be empty.
 
 `limit_margin_rad` is the smallest signed angular distance to an evaluated limit boundary.
 Periodic limits use distance around the circle. Absolute multi-turn limits use distance to the
 physical stops in unwrapped joint coordinates. A positive value gives the least remaining clearance. Zero places a
 joint on its boundary, and a negative value gives the worst violation. For example, a margin
-of `-0.1` with `meta.limiting_joint == Some(Joint::J3)` means J3 is 0.1 radians outside its
+of `-0.1` with `meta.limiting_joint() == Some(J3)` means J3 is 0.1 radians outside its
 allowed range. With coupled joints, use `robot.to_constraint_joints(&slot.joints)` to read the angle
 in the coordinates used for that check.
 
 An evaluated configuration with no effective limits has margin `f64::INFINITY`. An unevaluated
-margin is `NaN`. In both cases `limiting_joint` is `None`. Equal finite margins select the
+margin is `NaN`. In both cases `limiting_joint()` returns `None`. Equal finite margins select the
 lowest-numbered joint.
 
 ## Parameters
