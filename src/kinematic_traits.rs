@@ -1,7 +1,7 @@
 //! Defines traits for direct and inverse kinematics.
 
 use crate::constraints::Constraints;
-use crate::ik_result::{GeometryStatus, IKResult, IKResults};
+use crate::ik_result::{Branch, GeometryStatus, IKResult, IKResults};
 
 /// Pose of the robot TCP. It contains a Cartesian position and a unit rotation quaternion.
 ///
@@ -56,6 +56,30 @@ pub type Solutions = Vec<Joints>;
 
 /// Defines agreed functionality of direct and inverse kinematics.
 pub trait Kinematics: Send + Sync {
+    /// Identifies the shoulder, elbow and wrist branch of the supplied joint angles.
+    /// Six-axis OPW robots classify the angles directly in model coordinates.
+    /// Joint limits and the collision scene do not affect the branch.
+    ///
+    /// Where two roots coincide to numerical precision, the corresponding component
+    /// is `First` for the shoulder, `Positive` for the elbow, or `Principal` for the wrist.
+    /// Returns `None` for non-finite joints or when the model cannot classify them.
+    /// The default implementation and five-axis OPW models return `None`.
+    ///
+    /// ```
+    /// use rs_opw_kinematics::ik_result::{Branch, Elbow, Shoulder, Wrist};
+    /// use rs_opw_kinematics::kinematic_traits::Kinematics;
+    /// use rs_opw_kinematics::kinematics_impl::OPWKinematics;
+    /// use rs_opw_kinematics::parameters::opw_kinematics::Parameters;
+    ///
+    /// let robot = OPWKinematics::new(Parameters::irb2400_10());
+    /// let joints = [0.2, 0.1, -0.4, 0.3, -0.7, -0.2];
+    /// let branch = robot.branch(&joints).unwrap();
+    /// assert_eq!(branch, Branch::new(Shoulder::First, Elbow::Positive, Wrist::Flipped));
+    /// ```
+    fn branch(&self, _joints: &Joints) -> Option<Branch> {
+        None
+    }
+
     /// Solves a six-axis pose and returns all eight OPW branches in fixed order.
     /// Use `results[branch.index()]` to read the same shoulder, elbow and wrist
     /// choice across calls. Missing roots and joint-limit violations keep their slots.

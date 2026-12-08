@@ -58,6 +58,16 @@ fn each_slot_matches_the_physical_branch_for_both_references() {
             );
             assert_eq!(model[J3].sin() > 0.0, branch.elbow() == Elbow::Positive);
             assert_eq!(model[J5].sin() > 0.0, branch.wrist() == Wrist::Principal);
+            assert_eq!(robot.branch(&slot.joints), Some(branch));
+            // Whole turns and changes to J1, J4 and J6 preserve the branch.
+            let mut same_branch = slot.joints;
+            same_branch[J1] += 0.7;
+            same_branch[J4] -= 1.3;
+            same_branch[J6] += 0.5;
+            same_branch[J2] += 3.0 * TAU;
+            same_branch[J3] -= 4.0 * TAU;
+            same_branch[J5] += 2.0 * TAU;
+            assert_eq!(robot.branch(&same_branch), Some(branch));
             assert_eq!(meta.family.iter().collect::<Vec<_>>(), [branch]);
             assert!(meta.singularities.is_empty() && meta.recovery.is_empty());
             assert!(meta.limits.checked().is_empty());
@@ -71,6 +81,49 @@ fn each_slot_matches_the_physical_branch_for_both_references() {
             .zip(near_last_branch)
             .all(|(a, b)| (a - b).abs() < 1e-8)
     );
+}
+
+#[test]
+fn direct_branch_classifies_the_boundaries_and_both_sides() {
+    use std::f64::consts::FRAC_PI_2;
+
+    // The forearm length is 1, with a +π/2 geometric elbow offset.
+    // At the straight elbow, the signed radial reach is 2 * sin(J2).
+    let robot = OPWKinematics::new(Parameters {
+        a2: 1.0,
+        b: 0.25,
+        c2: 1.0,
+        ..Parameters::new()
+    });
+    let classify = |j2, j3, j5| robot.branch(&[0.0, j2, j3, 0.0, j5, 0.0]);
+    let canonical = Branch::new(Shoulder::First, Elbow::Positive, Wrist::Principal);
+    let delta = 1e-7;
+    let straight = -FRAC_PI_2;
+    let folded = straight - PI;
+
+    // All three roots coincide here, including on the negative side of the π poles.
+    for elbow in [straight, folded] {
+        for pole in [0.0, PI, -PI] {
+            assert_eq!(classify(0.0, elbow, pole), Some(canonical));
+        }
+    }
+    for (step, shoulder) in [(-delta, Shoulder::Second), (delta, Shoulder::First)] {
+        let expected = Branch::new(shoulder, Elbow::Positive, Wrist::Principal);
+        assert_eq!(classify(step, straight, 0.5), Some(expected));
+    }
+    for (step, elbow) in [(-delta, Elbow::Negative), (delta, Elbow::Positive)] {
+        let expected = Branch::new(Shoulder::First, elbow, Wrist::Principal);
+        assert_eq!(classify(0.5, straight + step, 0.5), Some(expected));
+    }
+    for (j5, wrist) in [
+        (-delta, Wrist::Flipped),
+        (delta, Wrist::Principal),
+        (PI - delta, Wrist::Principal),
+        (PI + delta, Wrist::Flipped),
+    ] {
+        let expected = Branch::new(Shoulder::First, Elbow::Positive, wrist);
+        assert_eq!(classify(0.5, straight + 0.5, j5), Some(expected));
+    }
 }
 
 #[test]
@@ -241,6 +294,23 @@ fn malformed_inputs_and_five_axis_models_return_labelled_empty_slots() {
         rotation: DQuat::NAN,
         translation: DVec3::ZERO,
     };
+    assert_eq!(five_axis.branch(&SEED), None);
+    // Without both arm segments the positive and negative elbow roots are undefined.
+    for (c2, c3) in [(0.0, 1.0), (1.0, 0.0)] {
+        let robot = OPWKinematics::new(Parameters {
+            c2,
+            c3,
+            ..Parameters::new()
+        });
+        assert_eq!(robot.branch(&SEED), None);
+    }
+    for joint in J1..=J6 {
+        for invalid in [f64::INFINITY, f64::NAN] {
+            let mut joints = SEED;
+            joints[joint] = invalid;
+            assert_eq!(robot.branch(&joints), None);
+        }
+    }
     for (results, reason) in [
         (robot.ik(&invalid, None), GeometryStatus::InvalidInput),
         (

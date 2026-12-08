@@ -12,7 +12,7 @@
 //! this package also implements the Kinematics trait if such would be required.
 
 use crate::constraints::Constraints;
-use crate::ik_result::{GeometryStatus, IKResult, IKResults};
+use crate::ik_result::{Branch, GeometryStatus, IKResult, IKResults};
 use crate::kinematic_traits::{Joints, Kinematics, Pose, Solutions};
 use glam::{DMat3, DQuat, DVec3};
 use std::error::Error;
@@ -262,6 +262,10 @@ impl Frame {
 }
 
 impl Kinematics for Frame {
+    fn branch(&self, joints: &Joints) -> Option<Branch> {
+        self.robot.branch(joints)
+    }
+
     fn ik(&self, tcp: &Pose, reference: Option<&Joints>) -> IKResults {
         let frame_pose = Pose {
             translation: self.frame.translation,
@@ -767,12 +771,14 @@ mod tests {
             DQuat::from_axis_angle(DVec3::Z, 5.0_f64.to_radians()),
             1.02,
         );
+        let joints = [0.0, 0.11, 0.22, 0.3, 0.1, 0.5];
+        let branch = robot.branch(&joints).unwrap();
+        let canonical_pose = robot.forward(&joints);
         let framed = Frame {
             robot: Arc::new(robot),
             frame: frame_transform,
         };
-        let joints = [0.0, 0.11, 0.22, 0.3, 0.1, 0.5];
-        let canonical_pose = OPWKinematics::new(Parameters::irb2400_10()).forward(&joints);
+        assert_eq!(framed.branch(&joints), Some(branch));
 
         let target_pose = framed.forward(&joints);
         let expected_pose = frame_transform.transform_pose(canonical_pose);

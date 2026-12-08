@@ -2,7 +2,7 @@
 //! both wraps arround some instance of Kinematics and implements Kinematics itself.
 
 use crate::constraints::Constraints;
-use crate::ik_result::{GeometryStatus, IKResult, IKResults};
+use crate::ik_result::{Branch, GeometryStatus, IKResult, IKResults};
 use crate::kinematic_traits::{Joints, Kinematics, Pose, Solutions};
 use crate::kinematics_impl::ANGULAR_TOLERANCE;
 use std::sync::Arc;
@@ -75,6 +75,13 @@ pub struct Parallelogram {
 }
 
 impl Parallelogram {
+    fn valid_coupling(&self) -> bool {
+        self.driven < 6
+            && self.coupled < 6
+            && self.driven != self.coupled
+            && self.scaling.is_finite()
+    }
+
     /// Undo this coupling only. A nested wrapper handles its own joint coordinates.
     fn wrapped_joints(&self, joints: &Joints) -> Joints {
         let mut joints = *joints;
@@ -93,15 +100,18 @@ impl Parallelogram {
 }
 
 impl Kinematics for Parallelogram {
+    fn branch(&self, joints: &Joints) -> Option<Branch> {
+        if !self.valid_coupling() {
+            return None;
+        }
+        self.robot.branch(&self.wrapped_joints(joints))
+    }
+
     /// Converts the reference and each representative between coupled and wrapped joints.
     /// A linkage that loses a representative's joint rotations to rounding cannot verify
     /// that branch in public coordinates. Its finite joints carry `FailedPoseCheck`.
     fn ik(&self, tcp: &Pose, reference: Option<&Joints>) -> IKResults {
-        if self.driven >= 6
-            || self.coupled >= 6
-            || self.driven == self.coupled
-            || !self.scaling.is_finite()
-        {
+        if !self.valid_coupling() {
             return IKResult::empty_slots(GeometryStatus::InvalidInput);
         }
         let reference = reference.map(|joints| self.wrapped_reference(joints));
@@ -216,6 +226,27 @@ mod tests {
     use crate::kinematic_traits::{J2, J3};
     use crate::kinematics_impl::OPWKinematics;
     use crate::parameters::opw_kinematics::Parameters;
+
+    #[test]
+    fn branch_rejects_invalid_couplings_and_joint_overflow() {
+        let robot = Arc::new(OPWKinematics::new(Parameters::irb2400_10()));
+        let joints = [0.0, 2.0, 0.3, 0.4, 0.5, 0.6];
+        for (driven, coupled, scaling) in [
+            (6, J3, 1.0),
+            (J2, 6, 1.0),
+            (J2, J2, 1.0),
+            (J2, J3, f64::NAN),
+            (J2, J3, f64::MAX),
+        ] {
+            let linkage = Parallelogram {
+                robot: robot.clone(),
+                driven,
+                coupled,
+                scaling,
+            };
+            assert_eq!(linkage.branch(&joints), None);
+        }
+    }
 
     #[test]
     fn ordered_ik_detects_a_coupled_angle_lost_to_roundoff() {

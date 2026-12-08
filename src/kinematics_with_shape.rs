@@ -4,7 +4,7 @@
 
 use crate::collisions::{BaseBody, CheckMode, CollisionBody, RobotBody, SafetyDistances};
 use crate::constraints::Constraints;
-use crate::ik_result::IKResults;
+use crate::ik_result::{Branch, IKResults};
 use crate::kinematic_traits::{J6, Joints, Kinematics, Pose, Solutions};
 use crate::kinematics_impl::OPWKinematics;
 use crate::parameters::opw_kinematics::Parameters;
@@ -302,6 +302,10 @@ impl KinematicsWithShape {
 }
 
 impl Kinematics for KinematicsWithShape {
+    fn branch(&self, joints: &Joints) -> Option<Branch> {
+        self.kinematics.branch(joints)
+    }
+
     /// Returns all analytical branches, including configurations that may collide.
     /// Call [`Self::collides`] on a verified slot to check its scene clearance.
     fn ik(&self, pose: &Pose, reference: Option<&Joints>) -> IKResults {
@@ -395,7 +399,10 @@ mod tests {
             .filter(|slot| slot.meta.geometry == GeometryStatus::Verified)
             .collect();
         assert!(!verified.is_empty());
-        assert!(verified.iter().all(|slot| shaped.collides(&slot.joints)));
+        for slot in verified {
+            assert!(shaped.collides(&slot.joints));
+            assert_eq!(shaped.branch(&slot.joints), Some(slot.meta.branch));
+        }
         assert!(shaped.inverse(&target).is_empty());
     }
 }

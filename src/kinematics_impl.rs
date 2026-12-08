@@ -1,8 +1,8 @@
 //! Provides implementation of inverse and direct kinematics.
 
 use crate::constraints::{BY_CONSTRAINS, BY_PREV, Constraints};
-use crate::ik_result::{IKResults, Singularity, Wrist};
-use crate::kinematic_traits::{J4, J6};
+use crate::ik_result::{Branch, Elbow, IKResults, Shoulder, Singularity, Wrist};
+use crate::kinematic_traits::{J2, J3, J4, J5, J6};
 use crate::kinematic_traits::{JOINTS_AT_ZERO, Joints, Kinematics, Pose, Solutions};
 use crate::parameters::opw_kinematics::Parameters;
 use crate::pose::PoseError;
@@ -186,6 +186,55 @@ fn mat3_from_rows(rows: [[f64; 3]; 3]) -> DMat3 {
 impl Kinematics for OPWKinematics {
     fn ik(&self, pose: &Pose, reference: Option<&Joints>) -> IKResults {
         self.ordered_ik(pose, reference)
+    }
+
+    fn branch(&self, joints: &Joints) -> Option<Branch> {
+        let p = &self.parameters;
+        if p.dof != 6
+            || !joints.iter().all(|q| q.is_finite())
+            // The tolerance is computed from the sum of all absolute link lengths.
+            || !self.distance_tolerance.is_finite()
+            || p.c2 == 0.0
+            || (p.a2 == 0.0 && p.c3 == 0.0)
+        {
+            return None;
+        }
+        let model_angle = |i: usize| joints[i] * f64::from(p.sign_corrections[i]) - p.offsets[i];
+        let (sin2, cos2) = model_angle(J2).sin_cos();
+        let (sin3, cos3) = model_angle(J3).sin_cos();
+        let sin5 = model_angle(J5).sin();
+
+        // Rotate the forearm (a2, c3) by J3 in the upper arm's frame.
+        // Its x component is |forearm| * sin(q3 + atan2(a2, c3)):
+        // the positive and negative arccos roots give opposite signs.
+        let forearm_x = p.a2 * cos3 + p.c3 * sin3;
+        let forearm_z = p.c3 * cos3 - p.a2 * sin3;
+        // Rotate the full arm by J2 and translate by the shoulder offset.
+        // This is the signed x coordinate before the base rotation, so its
+        // sign selects the root of ±sqrt(wrist_x² + wrist_y² - b²).
+        let radius = p.a1 + (p.c2 + forearm_z) * sin2 + forearm_x * cos2;
+        if !radius.is_finite() || !sin5.is_finite() {
+            return None;
+        }
+
+        let forearm_scale = p.a2.abs() + p.c3.abs();
+        let arm_scale = p.a1.abs() + p.c2.abs() + forearm_scale;
+        let shoulder = if radius < -ARM_ROUNDOFF * arm_scale {
+            Shoulder::Second
+        } else {
+            Shoulder::First
+        };
+        let elbow = if forearm_x < -ARM_ROUNDOFF * forearm_scale {
+            Elbow::Negative
+        } else {
+            Elbow::Positive
+        };
+        let wrist = if sin5 < -WRIST_ROUNDOFF_THR {
+            Wrist::Flipped
+        } else {
+            Wrist::Principal
+        };
+        Some(Branch::new(shoulder, elbow, wrist))
     }
 
     /// Return the solution that is constraint compliant anv values are valid

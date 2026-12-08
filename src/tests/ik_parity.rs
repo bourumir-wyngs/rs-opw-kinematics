@@ -36,6 +36,12 @@ pub(super) fn assert_regular_parity(
         if slot.meta.geometry != GeometryStatus::Verified {
             continue;
         }
+        assert_eq!(
+            robot.branch(&slot.joints),
+            Some(slot.meta.branch),
+            "direct branch disagrees with slot {index} at {:?}, reference {reference:?}",
+            slot.joints
+        );
         let pose = robot.forward(&slot.joints);
         assert!(
             pose.translation.distance(target.translation) < 1e-7
@@ -75,12 +81,19 @@ fn both_inverse_apis_recover_generated_forward_poses() {
             let previous = std::array::from_fn(|_| rng.random_range(-2.0 * TAU..2.0 * TAU));
             for reference in [None, Some(&previous)] {
                 let slots = assert_regular_parity(&robot, &target, reference, &[]);
-                assert!(
-                    slots
-                        .iter()
-                        .any(|slot| slot.meta.geometry == GeometryStatus::Verified
-                            && same_joints(&seed, &slot.joints, &[])),
-                    "{name} case {case} lost FK input {seed:?}, reference {reference:?}"
+                let original = slots
+                    .iter()
+                    .find(|slot| {
+                        slot.meta.geometry == GeometryStatus::Verified
+                            && same_joints(&seed, &slot.joints, &[])
+                    })
+                    .unwrap_or_else(|| {
+                        panic!("{name} case {case} lost FK input {seed:?}, reference {reference:?}")
+                    });
+                assert_eq!(
+                    robot.branch(&seed),
+                    Some(original.meta.branch),
+                    "{name} case {case} misclassified input {seed:?}"
                 );
                 for slot in slots {
                     assert!(slot.meta.limits.checked().is_empty());

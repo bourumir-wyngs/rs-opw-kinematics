@@ -81,13 +81,14 @@ mod tests {
         (shoulder, elbow)
     }
 
-    /// Checks the fixed slots in `ordered` against a C++ fixture `case` in the
-    /// given robot's `parameters` and returns the verified joint configurations.
+    /// Checks the fixed `ordered` slots and `robot`'s joint classification against
+    /// the C++ fixture `case`. Returns the verified joint configurations.
     fn checked_fixture_slots(
-        parameters: &Parameters,
+        robot: &OPWKinematics,
         case: &test_utils::Case,
         ordered: &IKResults,
     ) -> Vec<Joints> {
+        let parameters = &robot.parameters;
         let pose = case.pose.as_pose();
         let center = pose.translation - pose.rotation * DVec3::Z * parameters.c4;
         let input = case.joints_in_radians();
@@ -95,11 +96,15 @@ mod tests {
         // A real arm root admits both wrist choices, including at a pole. The
         // input supplies a pole family omitted from the stored rows in case 1787.
         let mut real_arms = [false; 4];
-        real_arms[Branch::new(shoulder, elbow, Wrist::Principal).index()] = true;
+        let mut wrist_poles = [false; 4];
+        let input_arm = Branch::new(shoulder, elbow, Wrist::Principal).index();
+        real_arms[input_arm] = true;
+        wrist_poles[input_arm] = fixture_wrist_pole(&input, parameters).is_some();
         for (row, angles) in case.solutions.iter().enumerate() {
             let expected = angles.map(f64::to_radians);
             let (shoulder, elbow) = fixture_arm(&expected, center, parameters);
-            real_arms[Branch::new(shoulder, elbow, Wrist::Principal).index()] = true;
+            let arm = Branch::new(shoulder, elbow, Wrist::Principal).index();
+            real_arms[arm] = true;
             // Even at a wrist pole the C++ rows retain principal-then-flipped order.
             let wrist = if row < case.solutions.len() / 2 {
                 Wrist::Principal
@@ -109,6 +114,7 @@ mod tests {
             let branch = Branch::new(shoulder, elbow, wrist);
             let slot = &ordered[branch.index()];
             if let Some(pole) = fixture_wrist_pole(&expected, parameters) {
+                wrist_poles[arm] = true;
                 assert!(
                     slot.meta.singularities.contains(pole),
                     "case {} missing {pole:?} in {branch:?}",
@@ -140,6 +146,20 @@ mod tests {
                 assert!(
                     slot.meta.limits.violated().is_empty(),
                     "case {case_id} slot {index}"
+                );
+                // The C++ corpus includes wrist poles. Both IK slots describe the
+                // same wrist there, and direct classification chooses Principal.
+                let branch = slot.meta.branch;
+                let expected = if wrist_poles[index % 4] {
+                    Branch::new(branch.shoulder(), branch.elbow(), Wrist::Principal)
+                } else {
+                    branch
+                };
+                assert_eq!(
+                    robot.branch(&slot.joints),
+                    Some(expected),
+                    "direct branch for case {case_id} slot {index} at {:?}",
+                    slot.joints
                 );
                 verified.push(slot.joints);
             } else {
@@ -179,7 +199,7 @@ mod tests {
             case.parameters
         );
         let parameters = &kinematics.parameters;
-        let ordered_joints = checked_fixture_slots(parameters, case, ordered);
+        let ordered_joints = checked_fixture_slots(kinematics, case, ordered);
         for solution in solutions.iter().chain(&ordered_joints) {
             assert!(
                 solution.iter().all(|joint| joint.is_finite())

@@ -130,6 +130,11 @@ coordinates, before joint offsets, axis sign corrections, and whole-turn adjustm
 - **Wrist** selects the principal J5 bend in `[0, π]` or its negative (`Wrist::Principal`
   or `Wrist::Flipped`). Away from a wrist pole, flipping the wrist shifts J4 and J6 by a half-turn.
 
+Given measured joint angles, `robot.branch(&joints)` identifies the current branch directly.
+Use its `branch.index()` to select the same posture from the IK results for the next target.
+If roots coincide, the method selects `First`, `Positive`, or `Principal` for each ambiguous
+component. It returns `None` for non-finite angles or models without a six-axis OPW classifier.
+
 ![Eight IK branches. Columns show shoulder and elbow choices. Rows show principal and flipped wrists.](documentation/opw-branches.svg)
 
 Use **`results[branch.index()]`** to index the array. The figure reads in array order from left
@@ -1059,6 +1064,9 @@ For each case, tests use both the stored target and the pose computed by
 `forward` from the original joints. They compare `ik(&pose, None)` with
 `inverse` and `ik(&pose, Some(&previous))` with `inverse_continuing`,
 checking all 15,406 stored solution rows and the status of every ordered slot.
+For each verified solution they also compare the branch predicted from its joint angles
+with its IK slot, accounting for the shared wrist branch at a pole. A further 1,024
+generated joint configurations exercise the direct classifier across four robot models.
 Ordinary branches must match all six joints. At wrist poles,
 tests require every stored arm/J5 family and validate the returned full pose:
 some reference rows contain invalid J4/J6 splits, so those splits cannot serve

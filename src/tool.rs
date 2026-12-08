@@ -40,7 +40,7 @@ use std::sync::Arc;
 use glam::DVec3;
 
 use crate::constraints::Constraints;
-use crate::ik_result::{GeometryStatus, IKResult, IKResults};
+use crate::ik_result::{Branch, GeometryStatus, IKResult, IKResults};
 use crate::kinematic_traits::{Joints, Kinematics, Pose, Solutions};
 
 /// Defines the fixed tool that can be attached to the last joint (joint 6) of robot.
@@ -70,6 +70,10 @@ pub struct Base {
 }
 
 impl Kinematics for Tool {
+    fn branch(&self, joints: &Joints) -> Option<Branch> {
+        self.robot.branch(joints)
+    }
+
     fn ik(&self, tcp: &Pose, reference: Option<&Joints>) -> IKResults {
         if !tcp.is_valid() || !self.tool.is_valid() {
             return IKResult::empty_slots(GeometryStatus::InvalidInput);
@@ -131,6 +135,10 @@ impl Kinematics for Tool {
 }
 
 impl Kinematics for Base {
+    fn branch(&self, joints: &Joints) -> Option<Branch> {
+        self.robot.branch(joints)
+    }
+
     fn ik(&self, tcp: &Pose, reference: Option<&Joints>) -> IKResults {
         let Some(local) = tcp.checked_relative_to(self.base) else {
             return IKResult::empty_slots(GeometryStatus::InvalidInput);
