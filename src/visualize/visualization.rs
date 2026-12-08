@@ -42,6 +42,7 @@
 
 use crate::camera_controller::{CameraController, camera_controller_system};
 use crate::collisions::SafetyDistances;
+use crate::ik_result::Branch;
 use crate::kinematic_traits::{ENV_START_IDX, J_BASE, J_TOOL, Joints, Kinematics, Pose};
 use crate::kinematics_with_shape::KinematicsWithShape;
 use crate::pose::Pose32;
@@ -251,6 +252,7 @@ impl RobotControls {
 #[derive(Resource)]
 struct Robot {
     kinematics: KinematicsWithShape,
+    displayed_branch: Option<Branch>,
     safety: SafetyDistances,
     joint_meshes: Option<[Handle<Mesh>; 6]>, // Precomputed and converted meshes
     material: Option<Handle<StandardMaterial>>,
@@ -298,6 +300,7 @@ pub fn visualize_robot_with_safety(
         })
         .insert_resource(Robot {
             kinematics: robot,
+            displayed_branch: None,
             safety: safety_distances.clone(),
             joint_meshes: None,
             tool: None,
@@ -364,6 +367,7 @@ pub fn visualize_robot_with_safety_async(
             })
             .insert_resource(Robot {
                 kinematics: robot,
+                displayed_branch: None,
                 safety: safety_distances,
                 joint_meshes: None,
                 tool: None,
@@ -596,6 +600,7 @@ fn robot_part_render_states(
     angles: &Joints,
     safety_distance: f32,
 ) -> Vec<RobotPartRenderState> {
+    robot.displayed_branch = robot.kinematics.branch(angles);
     robot.safety.to_environment = safety_distance;
     robot.safety.to_robot_default = safety_distance;
     let collisions = robot.kinematics.near(angles, &robot.safety);
@@ -770,8 +775,14 @@ fn update_robot(
 }
 
 // Control panel for adjusting joint angles and tool center point
-fn control_panel(mut egui_contexts: EguiContexts, mut controls: ResMut<RobotControls>) -> Result {
-    egui::Window::new("Robot Controls").show(egui_contexts.ctx_mut()?, |ui| {
+fn control_panel(
+    mut egui_contexts: EguiContexts,
+    mut controls: ResMut<RobotControls>,
+    robot: Res<Robot>,
+) -> Result {
+    let context = egui_contexts.ctx_mut()?;
+    show_branch(context, robot.displayed_branch);
+    egui::Window::new("Robot Controls").show(context, |ui| {
         ui.label("Joint rotations");
         let mut joint_angles_changed = false;
         for (i, angle) in controls.joint_angles.iter_mut().enumerate() {
@@ -827,6 +838,27 @@ fn control_panel(mut egui_contexts: EguiContexts, mut controls: ResMut<RobotCont
     Ok(())
 }
 
+fn show_branch(context: &egui::Context, branch: Option<Branch>) {
+    egui::Area::new(egui::Id::new("robot_branch"))
+        .anchor(egui::Align2::RIGHT_TOP, [-8.0, 8.0])
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .show(context, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                let label = match branch {
+                    Some(branch) => format!(
+                        "{:?} shoulder · {:?} elbow · {:?} wrist",
+                        branch.shoulder(),
+                        branch.elbow(),
+                        branch.wrist()
+                    ),
+                    None => String::from("Branch unavailable"),
+                };
+                ui.add(egui::Label::new(label).selectable(false));
+            });
+        });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -880,6 +912,92 @@ mod tests {
         let controls = app.world().resource::<RobotControls>();
         assert_eq!(controls.joint_angles, angles);
         assert!(!controls.joint_angles_changed);
+    }
+
+    #[test]
+    fn overlay_shows_the_branch_of_the_displayed_joints() {
+        use crate::collisions::{CheckMode, RobotBody};
+        use crate::kinematics_impl::OPWKinematics;
+        use crate::parameters::opw_kinematics::Parameters;
+        use bevy_egui::{EguiContext, EguiUserTextures, PrimaryEguiContext};
+
+        let (mut app, handle) = headless_visualization();
+        let triangle = TriMesh::new(
+            vec![ParryVector::ZERO, ParryVector::X, ParryVector::Y],
+            vec![[0, 1, 2]],
+        )
+        .unwrap();
+        let safety = SafetyDistances::standard(CheckMode::NoCheck);
+        let kinematics = KinematicsWithShape {
+            kinematics: Arc::new(OPWKinematics::new(Parameters::irb2400_10())),
+            body: RobotBody {
+                joint_meshes: std::array::from_fn(|_| triangle.clone()),
+                base: None,
+                tool: None,
+                collision_environment: Vec::new(),
+                safety: safety.clone(),
+            },
+        };
+        app.insert_resource(Robot {
+            kinematics,
+            displayed_branch: None,
+            safety,
+            joint_meshes: None,
+            material: None,
+            tool_material: None,
+            base_material: None,
+            environment_material: None,
+            colliding_material: None,
+            tool: None,
+            base: None,
+            environment: Vec::new(),
+        })
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<EguiUserTextures>()
+        .add_systems(Startup, setup)
+        .add_systems(Update, update_robot.after(process_visualization_commands))
+        .add_systems(EguiPrimaryContextPass, control_panel);
+        let context = app
+            .world_mut()
+            .spawn(PrimaryEguiContext)
+            .get_mut::<EguiContext>()
+            .unwrap()
+            .get_mut()
+            .clone();
+        app.update();
+        let panel = |app: &mut App| {
+            context.run_ui(Default::default(), |_| {
+                app.world_mut().run_schedule(EguiPrimaryContextPass);
+            })
+        };
+        // egui measures new areas in their first frame before painting them.
+        panel(&mut app).drop_without_applying_deltas();
+        for (command, expected) in [
+            (None, "First shoulder · Positive elbow · Principal wrist"),
+            (
+                Some([0.0, -50.0, -135.0, 0.0, -45.0, 0.0]),
+                "Second shoulder · Negative elbow · Flipped wrist",
+            ),
+        ] {
+            if let Some(degrees) = command {
+                handle.set_joint_angles(degrees).unwrap();
+                app.update();
+            }
+            let output = panel(&mut app);
+            let position = output.shapes.iter().find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == expected => Some(text.pos),
+                _ => None,
+            });
+            output.drop_without_applying_deltas();
+            let position =
+                position.unwrap_or_else(|| panic!("missing branch overlay {expected:?}"));
+            let center = context.content_rect().center();
+            assert!(
+                position.x > center.x && position.y < center.y,
+                "{position:?}"
+            );
+        }
     }
 
     #[test]
