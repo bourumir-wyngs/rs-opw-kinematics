@@ -23,6 +23,10 @@ impl WristChoice {
 }
 
 impl ArmBranch {
+    fn is_finite(&self) -> bool {
+        self.q1.is_finite() && self.q2.is_finite() && self.q3.is_finite()
+    }
+
     fn matches(self, exact: ArmBranch) -> bool {
         // At a double root the arm-angle error grows as sqrt(roundoff).
         let tolerance = ARM_ROUNDOFF.sqrt();
@@ -70,14 +74,11 @@ impl OPWKinematics {
         for (index, arm) in recovery.branches.iter().enumerate() {
             // At a fully folded equal-length arm the ordinary q2 equation
             // divides by zero. The free-J2 search still has a real arm family.
-            if !(arm.q1.is_finite() && arm.q2.is_finite() && arm.q3.is_finite())
-                && !recovery.free_j2[index / 2]
-            {
-                continue;
-            }
-            for slot in [index, index + 4] {
-                results[slot].meta.geometry = GeometryStatus::NoRepresentativeFound;
-                results[slot].meta.singularities = recovery.singularities(index);
+            if arm.is_finite() || recovery.free_j2[index / 2] {
+                for slot in [index, index + 4] {
+                    results[slot].meta.geometry = GeometryStatus::NoRepresentativeFound;
+                    results[slot].meta.singularities = recovery.singularities(index);
+                }
             }
         }
 
@@ -151,7 +152,7 @@ impl OPWKinematics {
             visit(indices, arm, true)
         });
         for (index, arm) in recovery.branches.into_iter().enumerate() {
-            if arm.q1.is_finite() && arm.q2.is_finite() && arm.q3.is_finite() {
+            if arm.is_finite() {
                 visit(index..index + 1, arm, false);
             }
         }
