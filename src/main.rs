@@ -50,7 +50,7 @@ fn main() {
                 Ok(opw) => {
                     println!(
                         "OPW parameters:\n{}\nJoint limits:\n{}",
-                        &opw.parameters(&JOINTS_AT_ZERO).to_yaml(),
+                        opw.parameters(&JOINTS_AT_ZERO).to_yaml(),
                         opw.constraints(BY_PREV).to_yaml()
                     );
                 }

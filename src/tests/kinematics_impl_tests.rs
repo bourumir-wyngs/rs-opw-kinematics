@@ -11,7 +11,7 @@ use std::f64::consts::PI;
 
 #[test]
 fn constructors_reject_invalid_joint_offsets() {
-    let outside = f64::from_bits((2.0 * PI).to_bits() + 1);
+    let outside = f64::from_bits((8.0 * PI).to_bits() + 1);
     let constraints = Constraints::new([-PI; 6], [PI; 6], BY_PREV);
     for dof in [5, 6] {
         for joint in 0..6 {
@@ -45,12 +45,12 @@ fn constructors_reject_invalid_joint_offsets() {
 }
 
 #[test]
-fn constructors_accept_inclusive_full_turn_joint_offsets() {
+fn constructors_accept_inclusive_four_turn_joint_offsets() {
     let constraints = Constraints::new([-PI; 6], [PI; 6], BY_PREV);
     let joints = [0.25, 0.5, 0.75, 1.0, 0.625, 0.125];
     for dof in [5, 6] {
         for joint in 0..6 {
-            for offset in [-2.0 * PI, 2.0 * PI] {
+            for offset in [-8.0 * PI, 8.0 * PI] {
                 let mut parameters = Parameters::irb2400_10();
                 parameters.dof = dof;
                 parameters.offsets[joint] = offset;

@@ -5,6 +5,7 @@ extern crate sxd_document;
 mod chain;
 mod chain_xml;
 mod geometry;
+mod named;
 
 pub use chain::{UrdfChain, UrdfJointLimit, from_urdf_chain};
 
@@ -23,13 +24,9 @@ use std::io;
 use std::path::Path;
 use sxd_document::{QName, dom, parser};
 
-/// Simplified reading from URDF file. This function assumes sorting of results by closest to
-/// previous (BY_PREV) and no joint offsets (zero offsets). URDF file is expected in the input
-/// but XACRO file may also work. Robot joints must be named joint1 to joint6 in the file
-/// (or joint1 through joint5 for the zero-`c4` 5-DOF fallback)
-/// (as macro prefix, underscore and non-word chars is dropped, it can also be something like
-/// `${prefix}JOINT_1`). It may be more than one robot described in URDF file but they must all
-/// be identical.
+/// Reads OPW parameters and constraints from a URDF or supported Xacro file.
+/// The resulting solver uses zero joint offsets and sorts by the previous joint
+/// position ([`BY_PREV`]). See [`from_urdf`] for endpoint selection.
 ///
 /// # Parameters
 /// - `path`: the location of URDF or XACRO file to load from.
@@ -59,10 +56,10 @@ pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, Paramete
     Ok(opw_parameters.to_robot(BY_PREV, &JOINTS_AT_ZERO))
 }
 
-/// Parses URDF XML content to construct OPW kinematics parameters for a robot.
-/// This function provides detailed error handling through the `ParameterError` type,
-/// and returns intermediate type from where both Parameters and Constraints can be taken
-/// and inspected or modified if so required.
+/// Extracts OPW parameters and constraints using the chain reader. The first
+/// and last rotary joint names select the base and tip links. Fixed adapters
+/// on that path contribute to the geometry. For inferred joint offsets and
+/// poses expressed in the selected link frames, use [`from_urdf_chain`].
 ///
 /// # Parameters
 /// - `xml_content`: A `String` containing the XML data of the URDF file.
@@ -97,13 +94,22 @@ pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, Paramete
 ///         let parameters = opw_params.parameters(&JOINTS_AT_ZERO); // Zero joint offsets
 ///         let constraints =opw_params.constraints(BY_PREV);
 ///         let robot = OPWKinematics::new_with_constraints(parameters, constraints);
-///         // let joints = robot.inverse( ... )    
+///         // let joints = robot.inverse( ... )
 ///
 ///     }
 ///     Err(e) => println!("Error processing URDF: {}", e),
 /// }
 /// ```
 pub fn from_urdf(
+    xml_content: String,
+    joint_names: &Option<[&str; 6]>,
+) -> Result<URDFParameters, ParameterError> {
+    named::read_named_chain(&xml_content, joint_names)
+}
+
+// Original name-based extractor, retained for reference.
+#[allow(dead_code)]
+fn from_urdf_legacy(
     xml_content: String,
     joint_names: &Option<[&str; 6]>,
 ) -> Result<URDFParameters, ParameterError> {
@@ -518,7 +524,7 @@ impl URDFParameters {
     /// Construct a solver using the extracted geometry and supplied joint offsets.
     ///
     /// # Panics
-    /// Panics if any joint offset is non-finite or outside ±2π radians (±360°).
+    /// Panics if any joint offset is non-finite or outside ±8π radians (±1440°).
     pub fn to_robot(self, sorting_weight: f64, offsets: &Joints) -> OPWKinematics {
         OPWKinematics::new_with_constraints(
             Parameters {
@@ -929,12 +935,12 @@ mod tests {
             from_urdf(xml.to_string(), &Some(joints)).expect("Failed to parse parameters");
 
         assert_eq!(opw_parameters.a1, 0.15, "a1 parameter mismatch");
-        assert_eq!(opw_parameters.a2, -0.10, "a2 parameter mismatch");
+        assert!((opw_parameters.a2 + 0.10).abs() < 1e-12);
         assert_eq!(opw_parameters.b, 0.0, "b parameter mismatch");
         assert_eq!(opw_parameters.c1, 0.45, "c1 parameter mismatch");
-        assert_eq!(opw_parameters.c2, 0.6, "c2 parameter mismatch");
+        assert!((opw_parameters.c2 - 0.6).abs() < 1e-12);
         assert_eq!(opw_parameters.c3, 0.615, "c3 parameter mismatch");
-        assert_eq!(opw_parameters.c4, 0.10, "c4 parameter mismatch");
+        assert!((opw_parameters.c4 - 0.10).abs() < 1e-12);
     }
 
     #[test]

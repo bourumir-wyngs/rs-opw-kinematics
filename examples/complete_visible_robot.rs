@@ -17,11 +17,11 @@ use {
     // This example only makes sense with collisions feature enabled
     // Visualization can optionally be enabled.
     rs_opw_kinematics::kinematics_with_shape::KinematicsWithShape,
+    rs_opw_kinematics::load_trimesh,
+
     rs_opw_kinematics::parameters::opw_kinematics::Parameters,
     rs_opw_kinematics::pose::Pose32,
     rs_opw_kinematics::utils::dump_solutions,
-
-    rs_read_trimesh::load_trimesh,
 
     std::ops::RangeInclusive,
 };

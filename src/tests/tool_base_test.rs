@@ -23,10 +23,7 @@ mod tests {
 
         for case in cases.iter() {
             let parameters = all_parameters.get(&case.parameters).unwrap_or_else(|| {
-                panic!(
-                    "Parameters for the robot [{}] are unknown",
-                    &case.parameters
-                )
+                panic!("Parameters for the robot [{}] are unknown", case.parameters)
             });
             let robot_alone = OPWKinematics::new(*parameters);
 

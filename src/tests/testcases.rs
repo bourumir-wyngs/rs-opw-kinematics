@@ -274,10 +274,7 @@ mod tests {
 
         for case in cases.iter() {
             let parameters = all_parameters.get(&case.parameters).unwrap_or_else(|| {
-                panic!(
-                    "Parameters for the robot [{}] are unknown",
-                    &case.parameters
-                )
+                panic!("Parameters for the robot [{}] are unknown", case.parameters)
             });
             let kinematics = OPWKinematics::new(*parameters);
 
@@ -287,9 +284,9 @@ mod tests {
 
             if !test_utils::are_poses_approx_equal(&ik, &case.pose.as_pose(), 0.00001) {
                 println!("Seems not equal");
-                println!("joints: {:?} ", &case.joints);
-                println!("case: {:?} ", &pose);
-                println!("IK  : {:?} ", &case.pose);
+                println!("joints: {:?} ", case.joints);
+                println!("case: {:?} ", pose);
+                println!("IK  : {:?} ", case.pose);
                 println!();
 
                 panic!("Forward kinematics of the primary pose seems not equal");
@@ -312,10 +309,7 @@ mod tests {
 
         for case in cases.iter() {
             let parameters = all_parameters.get(&case.parameters).unwrap_or_else(|| {
-                panic!(
-                    "Parameters for the robot [{}] are unknown",
-                    &case.parameters
-                )
+                panic!("Parameters for the robot [{}] are unknown", case.parameters)
             });
             let kinematics = OPWKinematics::new(*parameters);
 
@@ -326,10 +320,10 @@ mod tests {
 
             let case_pose = case.pose.as_pose();
             if !test_utils::are_poses_approx_equal(&ik, &case_pose, 0.00001) {
-                println!("Seems not equal for {}", &case.id);
-                println!("joints: {:?} ", &case.joints);
-                println!("case: {:?} ", &pose);
-                println!("IK  : {:?} ", &case.pose);
+                println!("Seems not equal for {}", case.id);
+                println!("joints: {:?} ", case.joints);
+                println!("case: {:?} ", pose);
+                println!("IK  : {:?} ", case.pose);
                 println!("{}", parameters.to_yaml());
 
                 println!("Checking for tcp-only condition");
@@ -362,10 +356,7 @@ mod tests {
 
         for case in cases.iter() {
             let parameters = all_parameters.get(&case.parameters).unwrap_or_else(|| {
-                panic!(
-                    "Parameters for the robot [{}] are unknown",
-                    &case.parameters
-                )
+                panic!("Parameters for the robot [{}] are unknown", case.parameters)
             });
             let kinematics = OPWKinematics::new(*parameters);
 
@@ -389,10 +380,7 @@ mod tests {
 
         for case in cases.iter() {
             let parameters = all_parameters.get(&case.parameters).unwrap_or_else(|| {
-                panic!(
-                    "Parameters for the robot [{}] are unknown",
-                    &case.parameters
-                )
+                panic!("Parameters for the robot [{}] are unknown", case.parameters)
             });
             let kinematics = OPWKinematics::new(*parameters);
             let reference = case.joints_in_radians();
@@ -431,10 +419,7 @@ mod tests {
 
         for case in cases.iter() {
             let parameters = all_parameters.get(&case.parameters).unwrap_or_else(|| {
-                panic!(
-                    "Parameters for the robot [{}] are unknown",
-                    &case.parameters
-                )
+                panic!("Parameters for the robot [{}] are unknown", case.parameters)
             });
             let kinematics = OPWKinematics::new(*parameters);
 

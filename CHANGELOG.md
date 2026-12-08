@@ -2,10 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
-## [3.1.0] - Unreleased
+## [3.1.0] - 2026-11-30
 
 ### Added
 
+- Re-export `load_trimesh` at the crate root for loading collision meshes.
+  It uses the `rs-read-trimesh` feature included in the default `allow_filesystem`
+  feature, so applications can load meshes without declaring a separate mesh-loader dependency.
 - Import six-axis OPW arms from expanded URDF 1.0 with `urdf::from_urdf_chain`.
   Select the base and tip by link name. The reader composes fixed joints
   anywhere along that path, including adapters between moving joints, and
@@ -35,6 +38,10 @@ All notable changes to this project will be documented in this file.
   incompatible models.
 
 ### Fixed
+
+- Include intermediate fixed-joint transforms when extracting OPW parameters
+  through the legacy name-based URDF entry points. The first and last rotary
+  joint names select the path used by the chain reader.
 
 - Preserve the previous J1 angle during inverse continuation at the imported
   Pilz PRBT's straight-up pose. Frame rotation roundoff could turn a zero

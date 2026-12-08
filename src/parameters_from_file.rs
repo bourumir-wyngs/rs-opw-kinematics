@@ -6,7 +6,7 @@ use garde::Validate;
 use serde::Deserialize;
 
 use crate::parameter_error::ParameterError;
-use crate::parameters::opw_kinematics::Parameters;
+use crate::parameters::opw_kinematics::{JOINT_OFFSET_RANGE, Parameters};
 
 fn default_offsets() -> Vec<f64> {
     vec![0.0; 6]
@@ -26,9 +26,8 @@ fn joint_offset(v: &f64, _ctx: &()) -> garde::Result {
     if !v.is_finite() {
         return Err(garde::Error::new("must be finite"));
     }
-    let limit = 2.0 * std::f64::consts::PI;
-    if *v < -limit || *v > limit {
-        return Err(garde::Error::new("must be within [-2*PI, 2*PI]"));
+    if !JOINT_OFFSET_RANGE.contains(v) {
+        return Err(garde::Error::new("must be within [-8*PI, 8*PI]"));
     }
     Ok(())
 }

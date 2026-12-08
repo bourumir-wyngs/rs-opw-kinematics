@@ -1,6 +1,6 @@
 [package]
 name = "rs-opw-kinematics"
-version = "3.1.0"
+version = "3.2.0"
 autoexamples = true
 edition = "2024"
 authors = ["Bourumir Wyngs <bourumir.wyngs [at] gmail.com>"]
@@ -16,10 +16,9 @@ exclude = ["Cargo.lock"]
 
 [dependencies]
 enumset = "1.1.15"
-# Keep glam aligned with Bevy 0.19 and Parry 0.27.
-glam = "0.32.1"
+# Share glam types with Bevy 0.20 and Parry 0.31.
+glam = "0.33"
 rand = ">=0.10, < 0.11"
-anyhow = "1.0"
 
 # Optional dependencies:
 # - serde-saphyr: For reading YAML files.
@@ -27,7 +26,7 @@ anyhow = "1.0"
 # - regex: For regex matching in file parsing.
 # - clap: For command-line argument parsing by file processor.
 
-serde-saphyr = { version = "2", optional = true, default-features = false, features = ["deserialize", "robotics", "garde"] }
+serde-saphyr = { version = "3", optional = true, default-features = false, features = ["deserialize", "robotics", "garde"] }
 #serde-saphyr = { git = "https://github.com/bourumir-wyngs/serde-saphyr", branch = "master", optional = true, features = ["deserialize", "robotics", "garde"] }
 garde = { version = "0.23", optional = true, features = ["derive"] }
 serde = {  version = "1.0", optional = true, features = ["derive"], default-features = false }
@@ -37,24 +36,24 @@ regex = { version = ">=1.10, <1.14", optional = true }
 clap = { version = "4.5", features = ["derive"], optional = true }
 
 # Needed for collision detection with Parry TriMesh
-parry3d = { version = "0.27", optional = true }
+parry3d = { version = "0.31", optional = true }
 
 # Paralellization of collision
 rayon = { version = ">= 1.10, <1.13", optional = true }
 
 # For loading meshes, needed for collision and visualization.
-rs-read-trimesh = { version = "2.1", features = ["use-parry-27"], default-features = false, optional = true }
+rs-read-trimesh = { version = "2.1", features = ["use-parry-31"], default-features = false, optional = true }
 
 # rs-read-trimesh =  { git = "https://github.com/bourumir-wyngs/rs-read-trimesh",
-#    features = ["use-parry-27"], default-features = false,  branch = "master", optional = true }
+#    features = ["use-parry-31"], default-features = false,  branch = "master", optional = true }
 
 # Needed for visualization. Only relevant packages are included.
-bevy = { version = "0.19", default-features = false, features = [
+bevy = { version = "0.20", default-features = false, features = [
     "bevy_animation", "bevy_scene", "bevy_winit",
     "bevy_pbr", "bevy_render", "bevy_text", "bevy_ui", "hdr",
     "x11", "wayland", "tonemapping_luts", "default_font", "zstd_rust",
 ], optional = true }
-bevy_egui = { version = "0.42", optional = true }
+bevy_egui = { version = "0.43", optional = true }
 
 # Needed for stroke planning
 bitflags = { version = ">=2.9, < 2.14", optional = true }
@@ -65,6 +64,9 @@ bitflags = { version = ">=2.9, < 2.14", optional = true }
 kdtree = { version = ">= 0.7, < 0.9", optional = true }
 num-traits = { version = "0.2 ", optional = true }
 tracing = { version = "0.1", optional = true }
+
+[dev-dependencies]
+anyhow = "1.0"
 once_cell = {  version = ">=1.20, < 1.22" }
 
 [features]

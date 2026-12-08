@@ -3,8 +3,8 @@
 use crate::constraints::{BY_CONSTRAINS, BY_PREV, Constraints};
 use crate::ik_result::{Branch, Elbow, IKResults, Shoulder, Singularity, Wrist};
 use crate::kinematic_traits::{J2, J3, J4, J5, J6};
-use crate::kinematic_traits::{JOINTS_AT_ZERO, Joints, Kinematics, Pose, Solutions};
-use crate::parameters::opw_kinematics::Parameters;
+use crate::kinematic_traits::{JOINTS_AT_ZERO, Joints, Kinematics, Pose, RobotBuilder, Solutions};
+use crate::parameters::opw_kinematics::{JOINT_OFFSET_RANGE, Parameters};
 use crate::pose::PoseError;
 use crate::singularity::wrist_pole::{self, POLE_PHASE_ROUNDOFF_THR};
 use crate::singularity::{j1free, j1j2free, j2free};
@@ -31,11 +31,19 @@ pub struct OPWKinematics {
     pub(crate) distance_tolerance: f64,
 }
 
+impl RobotBuilder for Parameters {
+    type Engine = OPWKinematics;
+
+    fn build_ik(&self, constraints: Option<Constraints>) -> Self::Engine {
+        OPWKinematics::from_parameters(*self, constraints)
+    }
+}
+
 impl OPWKinematics {
     /// Creates a new `OPWKinematics` instance with the given parameters.
     ///
     /// # Panics
-    /// Panics if any joint offset is non-finite or outside ±2π radians (±360°).
+    /// Panics if any joint offset is non-finite or outside ±8π radians (±1440°).
     #[allow(dead_code)]
     pub fn new(parameters: Parameters) -> Self {
         Self::from_parameters(parameters, None)
@@ -46,7 +54,7 @@ impl OPWKinematics {
     /// [`Kinematics::ik`] retains all branch slots and reports violations in each result.
     ///
     /// # Panics
-    /// Panics if any joint offset is non-finite or outside ±2π radians (±360°).
+    /// Panics if any joint offset is non-finite or outside ±8π radians (±1440°).
     pub fn new_with_constraints(parameters: Parameters, constraints: Constraints) -> Self {
         Self::from_parameters(parameters, Some(constraints))
     }
@@ -54,8 +62,8 @@ impl OPWKinematics {
     fn from_parameters(parameters: Parameters, constraints: Option<Constraints>) -> Self {
         for (joint, offset) in parameters.offsets.iter().enumerate() {
             assert!(
-                (-2.0 * PI..=2.0 * PI).contains(offset),
-                "joint {} offset must be finite and within ±2π radians (±360°), got {offset}",
+                JOINT_OFFSET_RANGE.contains(offset),
+                "joint {} offset must be finite and within ±8π radians (±1440°), got {offset}",
                 joint + 1,
             );
         }
