@@ -1,18 +1,36 @@
-//! Preserve analytical branch identity through recovery and forward verification.
+//! Six-axis OPW inverse kinematics in fixed shoulder, elbow, and wrist branch order.
+//!
+//! Each branch owns one result slot. At a singularity several slots can describe
+//! the same family of joint configurations. Each keeps its branch label, its
+//! chosen representative (if one was found), and the labels of the related slots.
 
 use super::*;
 use crate::ik_result::{Branch, GeometryStatus, IKResult, Recovery, SingularitySet};
 
-/// One wrist root together with the method that produced it. A coupled-phase
-/// candidate can also be tried at a small but resolvable nonzero bend.
+/// One way to realize a wrist branch for a given J1–J3 arm configuration.
+///
+/// Near a wrist pole, the solver can try both the ordinary wrist equations and
+/// a solution for the coupled J4/J6 phase for the same branch. In model
+/// coordinates the phase is `J4 + J6` at `J5 = 0` and `J4 - J6` at `J5 = ±π`.
 pub(super) struct WristChoice {
+    /// J4, J5, and J6 in model-space radians, before joint offsets, axis signs,
+    /// and the selection of whole turns in the robot's joint coordinates.
     pub(super) angles: WristBranch,
+    /// Principal or flipped wrist label. At a pole both labels still have a slot.
     pub(super) wrist: Wrist,
+    /// True when the coupled phase supplied J4 and J6. This method also runs
+    /// in the overlap where a small nonzero J5 bend can still be resolved.
     pub(super) recovered: bool,
+    /// True when the wrist equations yielded only the coupled-phase solution.
+    /// In the overlap, the arm position equations can confirm a pole separately.
     pub(super) resolved_pole: bool,
 }
 
 impl WristChoice {
+    /// Identifies a confirmed J5 pole as zero or a half-turn in either direction.
+    /// `confirmed_by_pose` records confirmation from the arm position equations
+    /// when the wrist equations alone also admit a regular solution. Returns
+    /// `None` while neither calculation establishes a pole.
     fn pole(&self, confirmed_by_pose: bool) -> Option<Singularity> {
         (self.resolved_pole || confirmed_by_pose).then_some(if self.angles.q5 == 0.0 {
             Singularity::WristZero
@@ -23,10 +41,14 @@ impl WristChoice {
 }
 
 impl ArmBranch {
+    /// Returns whether all three model-space arm angles (J1–J3) are finite.
     fn is_finite(&self) -> bool {
         self.q1.is_finite() && self.q2.is_finite() && self.q3.is_finite()
     }
 
+    /// Tests whether the arm reconstructed from the pole geometry (`exact`)
+    /// agrees with this analytical root in all three angles, modulo whole turns.
+    /// The tolerance allows for the loss of precision where two roots meet.
     fn matches(self, exact: ArmBranch) -> bool {
         // At a double root the arm-angle error grows as sqrt(roundoff).
         let tolerance = ARM_ROUNDOFF.sqrt();
@@ -41,6 +63,9 @@ impl ArmBranch {
 }
 
 impl ArmRecovery {
+    /// Collects the free joints and workspace boundaries for arm index `0..4`.
+    /// Both elbow roots for a shoulder share its free-J2 and elbow-boundary
+    /// flags. Both wrist slots inherit these arm singularities.
     fn singularities(&self, arm: usize) -> SingularitySet {
         let mut singularities = SingularitySet::empty();
         if self.free_j1 {
@@ -60,7 +85,17 @@ impl ArmRecovery {
 }
 
 impl OPWKinematics {
+    /// Solves the target TCP `pose` and returns all eight slots in [`Branch::index`] order.
+    /// The optional `reference` is in user joint radians and guides whole turns
+    /// and the choice among representatives of the same branch. Its default is
+    /// the joint-limit centers, or zero for an unconstrained robot.
+    ///
+    /// Each slot records its geometry status, including when a root is absent
+    /// or a singular family has no representative. A finite representative
+    /// retains its joint-limit diagnostics even when it violates a limit.
     pub(super) fn ordered_ik(&self, pose: &Pose, reference: Option<&Joints>) -> IKResults {
+        // 1. Check that the model has six axes, the target pose is valid, and
+        // the selected reference contains six finite joint angles.
         if self.parameters.dof != 6 {
             return IKResult::empty_slots(GeometryStatus::Unsupported);
         }
@@ -69,6 +104,8 @@ impl OPWKinematics {
             return IKResult::empty_slots(GeometryStatus::InvalidInput);
         }
 
+        // 2. Solve for the four shoulder/elbow roots. A real arm root opens two
+        // wrist slots, principal at `index` and flipped at `index + 4`.
         let mut results = IKResult::empty_slots(GeometryStatus::NoRealRoot);
         let recovery = self.arm_branches(pose);
         for (index, arm) in recovery.branches.iter().enumerate() {
@@ -82,9 +119,13 @@ impl OPWKinematics {
             }
         }
 
+        // 3. Use the same wrist evaluation for analytical arms and arms found by
+        // a free-joint search. A searched arm can represent several arm indices.
         let matrix = RotationMatrix::from_quat(pose.rotation);
         let near = J4J6Near::from_joints(reference, &self.parameters);
         let mut wrist_families = [false; 4];
+        // `indices` lists the arm slots represented by `arm`. `searched` records
+        // how the arm was obtained, independently of how its wrist is solved.
         let mut visit = |indices: Range<usize>, mut arm: ArmBranch, searched: bool| {
             let mut choices = Self::wrist_choices(&matrix, arm, &near).peekable();
             let mut confirmed_pole = false;
@@ -106,6 +147,8 @@ impl OPWKinematics {
                 }
                 let start = indices.start + 4 * choice.wrist as usize;
                 let pole = choice.pole(confirmed_pole);
+                // Check FK and limits once for this arm/wrist pair, then compare
+                // it with the current representative in each affected slot.
                 let candidate = self.ordered_candidate(
                     pose,
                     reference,
@@ -148,6 +191,8 @@ impl OPWKinematics {
             }
         };
 
+        // 4. Visit the free-joint families first, then each finite analytical
+        // arm root. Both paths compete for the same fixed branch slots.
         self.visit_singular_arms(pose, &recovery, reference, None, |indices, arm| {
             visit(indices, arm, true)
         });
@@ -156,11 +201,21 @@ impl OPWKinematics {
                 visit(index..index + 1, arm, false);
             }
         }
+
+        // 5. Link all slots that share a singular family, including wrist poles
+        // encountered at a different arm angle from the stored representative.
         assign_families(&mut results, wrist_families);
         results
     }
-    /// Validate once per recovered arm/wrist pair, even when several
-    /// coincident arm branches share the same representative.
+
+    /// Builds a candidate for `branch` from the model-space `arm` and wrist `choice`.
+    /// Converts them to user joint angles, choosing turns near `reference`.
+    /// For an arm found by a free-joint search (`searched`), a periodic angle
+    /// just outside its allowed range can be nudged inside before verification.
+    ///
+    /// Returns a finite representative with its forward check against `pose`
+    /// and its joint-limit diagnostics. Returns `None` if the angles are
+    /// non-finite or a recovered wrist choice cannot be realized.
     fn ordered_candidate(
         &self,
         pose: &Pose,
@@ -205,10 +260,14 @@ impl OPWKinematics {
         Some(candidate)
     }
 
-    /// At a pole, the tool axis fixes the arm's J1 and J2+J3 directions.
-    /// Solve the arm from these directions and check the shoulder offset and
-    /// upper-arm length against the measured wrist center at roundoff scale.
-    /// This avoids the ill-conditioned acos at a nearly extended/folded elbow.
+    /// Tests whether the target `pose` is consistent with this `arm` at the
+    /// proposed model-space J5 pole (`pole_q5` equal to zero or a half-turn).
+    /// The tool axis determines J2 + J3 in the arm plane. A vertical axis
+    /// leaves J1 free, so the calculation can retain the analytical arm's J1.
+    ///
+    /// Returns the reconstructed arm if the wrist center satisfies the shoulder
+    /// offset and upper-arm length to roundoff and the angles match the supplied
+    /// root. This check avoids relying on an ill-conditioned elbow arccosine.
     fn arm_at_wrist_pole(&self, pose: &Pose, arm: ArmBranch, pole_q5: f64) -> Option<ArmBranch> {
         let p = &self.parameters;
         let tool_axis = pose.rotation * DVec3::Z;
@@ -255,9 +314,12 @@ impl OPWKinematics {
     }
 }
 
-/// Choose one representative within a slot. In the wrist-overlap band, both
-/// phase recovery and the regular root can verify. Preserve a resolvable bend
-/// whenever its regular representative also satisfies the configured limits.
+/// Returns whether `candidate` should replace `current` in the same branch slot.
+/// An empty slot accepts the first candidate. Otherwise the priorities, in
+/// order, are a verified forward pose, no joint-limit violations, and an
+/// ordinary wrist solution or confirmed pole over an unconfirmed phase recovery.
+/// Ties go to the smaller sum of absolute joint differences from `reference`
+/// in user radians. An equal distance keeps the current representative.
 fn prefer(candidate: &IKResult, current: &IKResult, reference: &Joints) -> bool {
     if !current.joints[0].is_finite() {
         return true;
@@ -280,9 +342,13 @@ fn prefer(candidate: &IKResult, current: &IKResult, reference: &Joints) -> bool 
     }
 }
 
-/// At a shoulder, elbow or wrist coalescence, the corresponding pair of
-/// labels belongs to one family. Component closure also handles simultaneous
-/// singularities, including different representatives of a free arm.
+/// Writes the set of related branch labels into each existing root in `results`.
+/// For each of the four arm indices, `wrist_families` records whether any
+/// visited arm configuration encountered a wrist pole.
+///
+/// When roots meet, their shoulder, elbow, or wrist labels are joined. These
+/// links are transitive at simultaneous singularities. A root with no links
+/// forms a singleton family, and a missing root keeps its empty family.
 fn assign_families(results: &mut IKResults, wrist_families: [bool; 4]) {
     let mut group = Branch::ALL.map(Branch::index);
     for slot in results.iter() {
