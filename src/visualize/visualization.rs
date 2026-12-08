@@ -852,12 +852,17 @@ fn show_branch(context: &egui::Context, branch: Option<Branch>) {
         .order(egui::Order::Foreground)
         .interactable(false)
         .show(context, |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.set_min_width(118.0);
+            let available_width = ui.available_width();
+            let panel = egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_min_width(105.0);
                 row(ui, "Shoulder", branch.map(Branch::shoulder));
                 row(ui, "Elbow", branch.map(Branch::elbow));
                 row(ui, "Wrist", branch.map(Branch::wrist));
             });
+            // egui positions the right anchor using the previous panel width.
+            if panel.response.rect.width() > available_width + 1.0 {
+                context.request_discard("Reanchor the expanded robot configuration panel");
+            }
         });
 }
 
@@ -1015,14 +1020,12 @@ mod tests {
                 previous_y = position.y;
             }
         };
-        assert_rows(
-            &mut app,
-            [
-                "Shoulder: unavailable",
-                "Elbow: unavailable",
-                "Wrist: unavailable",
-            ],
-        );
+        let unavailable = [
+            "Shoulder: unavailable",
+            "Elbow: unavailable",
+            "Wrist: unavailable",
+        ];
+        assert_rows(&mut app, unavailable);
 
         app.update();
         assert_rows(
@@ -1038,6 +1041,8 @@ mod tests {
             &mut app,
             ["Shoulder: Second", "Elbow: Negative", "Wrist: Flipped"],
         );
+        app.world_mut().resource_mut::<Robot>().displayed_branch = None;
+        assert_rows(&mut app, unavailable);
     }
 
     #[test]
