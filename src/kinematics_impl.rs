@@ -1,7 +1,8 @@
 //! Provides implementation of inverse and direct kinematics.
 
 use crate::constraints::{BY_CONSTRAINS, BY_PREV, Constraints};
-use crate::kinematic_traits::{J4, J6};
+use crate::ik_result::{Branch, Elbow, IKResults, Shoulder, Singularity, Wrist};
+use crate::kinematic_traits::{J2, J3, J4, J5, J6};
 use crate::kinematic_traits::{JOINTS_AT_ZERO, Joints, Kinematics, Pose, RobotBuilder, Solutions};
 use crate::parameters::opw_kinematics::{JOINT_OFFSET_RANGE, Parameters};
 use crate::pose::PoseError;
@@ -9,7 +10,12 @@ use crate::singularity::wrist_pole::{self, POLE_PHASE_ROUNDOFF_THR};
 use crate::singularity::{j1free, j1j2free, j2free};
 use glam::{DMat3, DQuat, DVec3};
 use std::f64::consts::PI;
-use std::ops::Index;
+use std::ops::{Index, Range};
+
+mod candidates;
+mod ordered;
+
+use candidates::{Candidate, CandidateGenerator, CandidateMode, WristChoice};
 
 const DEBUG: bool = false;
 
@@ -47,7 +53,8 @@ impl OPWKinematics {
     }
 
     /// Create a new instance that takes also Constraints.
-    /// If constraints are set, all solutions returned by this solver are constraint compliant.
+    /// The vector-returning inverse methods filter solutions by these limits.
+    /// [`Kinematics::ik`] retains all branch slots and reports violations in each result.
     ///
     /// # Panics
     /// Panics if any joint offset is non-finite or outside ±8π radians (±1440°).
@@ -119,6 +126,8 @@ struct ArmRecovery {
     free_j1: bool,
     free_j2: [bool; 2],
     folded_q3: f64,
+    shoulder_boundary: bool,
+    elbow_boundary: [Option<Singularity>; 2],
 }
 
 /// Preferred J4 and J6 in model coordinates, after sign corrections and offsets.
@@ -180,6 +189,59 @@ fn mat3_from_rows(rows: [[f64; 3]; 3]) -> DMat3 {
 }
 
 impl Kinematics for OPWKinematics {
+    fn ik(&self, pose: &Pose, reference: Option<&Joints>) -> IKResults {
+        self.ordered_ik(pose, reference)
+    }
+
+    fn branch(&self, joints: &Joints) -> Option<Branch> {
+        let p = &self.parameters;
+        if p.dof != 6
+            || !joints.iter().all(|q| q.is_finite())
+            // The tolerance is computed from the sum of all absolute link lengths.
+            || !self.distance_tolerance.is_finite()
+            || p.c2 == 0.0
+            || (p.a2 == 0.0 && p.c3 == 0.0)
+        {
+            return None;
+        }
+        let model_angle = |i: usize| joints[i] * f64::from(p.sign_corrections[i]) - p.offsets[i];
+        let (sin2, cos2) = model_angle(J2).sin_cos();
+        let (sin3, cos3) = model_angle(J3).sin_cos();
+        let sin5 = model_angle(J5).sin();
+
+        // Rotate the forearm (a2, c3) by J3 in the upper arm's frame.
+        // Its x component is |forearm| * sin(q3 + atan2(a2, c3)):
+        // the positive and negative arccos roots give opposite signs.
+        let forearm_x = p.a2 * cos3 + p.c3 * sin3;
+        let forearm_z = p.c3 * cos3 - p.a2 * sin3;
+        // Rotate the full arm by J2 and translate by the shoulder offset.
+        // This is the signed x coordinate before the base rotation, so its
+        // sign selects the root of ±sqrt(wrist_x² + wrist_y² - b²).
+        let radius = p.a1 + (p.c2 + forearm_z) * sin2 + forearm_x * cos2;
+        if !radius.is_finite() || !sin5.is_finite() {
+            return None;
+        }
+
+        let forearm_scale = p.a2.abs() + p.c3.abs();
+        let arm_scale = p.a1.abs() + p.c2.abs() + forearm_scale;
+        let shoulder = if radius < -ARM_ROUNDOFF * arm_scale {
+            Shoulder::Second
+        } else {
+            Shoulder::First
+        };
+        let elbow = if forearm_x < -ARM_ROUNDOFF * forearm_scale {
+            Elbow::Negative
+        } else {
+            Elbow::Positive
+        };
+        let wrist = if sin5 < -WRIST_ROUNDOFF_THR {
+            Wrist::Flipped
+        } else {
+            Wrist::Principal
+        };
+        Some(Branch::new(shoulder, elbow, wrist))
+    }
+
     /// Return the solution that is constraint compliant anv values are valid
     /// (no NaNs, etc) but otherwise not sorted.
     /// If this is 5 degree of freedom robot only, the 6 joint is set to 0.0
@@ -511,7 +573,26 @@ impl OPWKinematics {
                 && tmp3.abs() <= height_error + link_error
         };
 
+        // Detect coalescing roots using the same propagated error bounds as
+        // the position equations. Testing q3 for exact equality misses a
+        // boundary after a forward/inverse round trip.
+        let elbow_boundary = |numerator: f64, error: f64, angle: f64| {
+            if angle.is_finite() && (numerator.abs() - tmp9.abs()).abs() <= error {
+                Some(if angle < PI / 2.0 {
+                    Singularity::ExtendedElbow
+                } else {
+                    Singularity::FoldedElbow
+                })
+            } else {
+                None
+            }
+        };
         ArmRecovery {
+            shoulder_boundary: params.b != 0.0 && radial_squared.abs() <= radial_squared_error,
+            elbow_boundary: [
+                elbow_boundary(tmp7, triangle1_error, tmp11),
+                elbow_boundary(tmp8, triangle2_error, tmp12),
+            ],
             free_j1,
             free_j2: [folded(nx1), folded(tmp4)],
             folded_q3: PI - tmp10,
@@ -542,11 +623,20 @@ impl OPWKinematics {
 
     /// Computes model-space J4-J6 candidates for one arm branch.
     /// Near a wrist pole, also resolves the coupled J4/J6 angles near the reference.
+    #[cfg(test)]
     pub(crate) fn wrist_branch(
         matrix: &RotationMatrix,
         arm: ArmBranch,
         near: &J4J6Near,
     ) -> impl Iterator<Item = WristBranch> + use<> {
+        Self::wrist_choices(matrix, arm, near).map(|choice| choice.angles)
+    }
+
+    fn wrist_choices(
+        matrix: &RotationMatrix,
+        arm: ArmBranch,
+        near: &J4J6Near,
+    ) -> impl Iterator<Item = WristChoice> + use<> {
         let (sin1, cos1) = arm.q1.sin_cos();
         let (sin23, cos23) = (arm.q2 + arm.q3).sin_cos();
 
@@ -588,16 +678,31 @@ impl OPWKinematics {
         // Return two candidates when only one method applies, or four when
         // pole recovery and regular solutions overlap. The iterator skips absent options
         // without allocating a Vec for each arm branch.
-        [pole, regular].into_iter().flatten().flat_map(|wrist| {
-            // Each method contributes the original wrist and its flipped orientation.
-            [
-                wrist,
-                WristBranch {
-                    q4: wrist.q4 + PI,
-                    q5: -wrist.q5,
-                    q6: wrist.q6 - PI,
-                },
-            ]
+        let resolved_pole = pole.is_some() && regular.is_none();
+        [(pole, true), (regular, false)]
+            .into_iter()
+            .filter_map(|(angles, recovered)| angles.map(|angles| (angles, recovered)))
+            .flat_map(move |(angles, recovered)| {
+                let flipped = WristBranch {
+                    q4: angles.q4 + PI,
+                    q5: -angles.q5,
+                    q6: angles.q6 - PI,
+                };
+                [(Wrist::Principal, angles), (Wrist::Flipped, flipped)].map(|(wrist, angles)| {
+                    WristChoice {
+                        wrist,
+                        angles,
+                        recovered,
+                        resolved_pole,
+                    }
+                })
+            })
+    }
+
+    fn user_joints(&self, arm: ArmBranch, wrist: WristBranch) -> Joints {
+        let theta = [arm.q1, arm.q2, arm.q3, wrist.q4, wrist.q5, wrist.q6];
+        std::array::from_fn(|i| {
+            (theta[i] + self.parameters.offsets[i]) * self.parameters.sign_corrections[i] as f64
         })
     }
 
@@ -610,10 +715,7 @@ impl OPWKinematics {
         fixed_j6: Option<f64>,
     ) -> Option<Joints> {
         let params = &self.parameters;
-        let theta = [arm.q1, arm.q2, arm.q3, wrist.q4, wrist.q5, wrist.q6];
-        let mut joints = std::array::from_fn(|i| {
-            (theta[i] + params.offsets[i]) * params.sign_corrections[i] as f64
-        });
+        let mut joints = self.user_joints(arm, wrist);
         wrist_pole::adjust_joints(
             &mut joints,
             wrist.q5,
@@ -650,61 +752,11 @@ impl OPWKinematics {
         reference: &Joints,
         fixed_j6: Option<f64>,
     ) -> Vec<Joints> {
-        let near = J4J6Near::from_joints(reference, &self.parameters);
-        let matrix = RotationMatrix::from_quat(pose.rotation);
+        let generator =
+            CandidateGenerator::new(self, pose, reference, CandidateMode::Legacy { fixed_j6 });
         let mut result = Vec::new();
-        for wrist in Self::wrist_branch(&matrix, arm, &near) {
-            let Some(mut joints) = self.wrist_to_joints(arm, wrist, reference, fixed_j6) else {
-                continue;
-            };
-            if !joints.iter().all(|joint| joint.is_finite()) {
-                continue;
-            }
-            for i in 0..6 {
-                if self.preserve_turn(i, fixed_j6) {
-                    continue;
-                }
-                joints[i] = wrapped_angle(joints[i]);
-                if reference[i].is_finite() {
-                    normalize_near(&mut joints[i], reference[i]);
-                }
-            }
-            if let Some(constraints) = self.constraints {
-                // Analytic interval endpoints can recover just outside an
-                // inclusive limit. Move only roundoff-sized violations inside
-                // before the strict constraints and FK checks below.
-                for (i, joint) in joints.iter_mut().enumerate() {
-                    if self.preserve_turn(i, fixed_j6) {
-                        continue;
-                    }
-                    let tolerance = constraints.tolerances[i];
-                    let delta = wrapped_angle(*joint - constraints.centers[i]);
-                    let excess = delta.abs() - tolerance;
-                    if excess > 0.0 && excess <= POLE_PHASE_ROUNDOFF_THR {
-                        *joint -=
-                            delta.signum() * (excess + POLE_PHASE_ROUNDOFF_THR.min(tolerance));
-                    }
-                }
-                if !constraints.compliant(&joints) {
-                    continue;
-                }
-                // Plain IK uses principal angles for the periodically limited joints.
-                let mut principal = joints;
-                self.wrap_periodic_joints(&mut principal, fixed_j6);
-                if !constraints.compliant(&principal) {
-                    continue;
-                }
-            }
-            let Ok(actual) = self.try_forward(&joints) else {
-                continue;
-            };
-            let orientation_error = if fixed_j6.is_some() {
-                (actual.rotation * DVec3::Z - pose.rotation * DVec3::Z).length()
-            } else {
-                actual.angular_distance(*pose)
-            };
-            if (actual.translation - pose.translation).length() <= self.distance_tolerance
-                && orientation_error <= ANGULAR_TOLERANCE
+        for candidate in generator.for_arm(arm) {
+            if let Some(joints) = self.singular_representative(pose, reference, fixed_j6, candidate)
             {
                 self.push_unique(&mut result, joints);
             }
@@ -712,23 +764,85 @@ impl OPWKinematics {
         result
     }
 
-    /// Search free arm angles before FK validation and final constraint filtering.
-    fn singular_arm_candidates(
+    /// Check a free-arm candidate against the target and joint limits. Return
+    /// the angles near the reference for ranking, preserving any fixed J6.
+    /// The free-J1/J2 search uses this same test when probing a single arm.
+    fn singular_representative(
+        &self,
+        pose: &Pose,
+        reference: &Joints,
+        fixed_j6: Option<f64>,
+        candidate: Candidate,
+    ) -> Option<Joints> {
+        let mut joints = candidate.joints?;
+        if !joints.iter().all(|joint| joint.is_finite()) {
+            return None;
+        }
+        for i in 0..6 {
+            if self.preserve_turn(i, fixed_j6) {
+                continue;
+            }
+            joints[i] = wrapped_angle(joints[i]);
+            if reference[i].is_finite() {
+                normalize_near(&mut joints[i], reference[i]);
+            }
+        }
+        if let Some(constraints) = self.constraints {
+            self.snap_singular_limits(&mut joints, &constraints, fixed_j6);
+            if !constraints.compliant(&joints) {
+                return None;
+            }
+            // Plain IK uses principal angles for the periodically limited joints.
+            let mut principal = joints;
+            self.wrap_periodic_joints(&mut principal, fixed_j6);
+            if !constraints.compliant(&principal) {
+                return None;
+            }
+        }
+        let actual = self.try_forward(&joints).ok()?;
+        let orientation_error = if fixed_j6.is_some() {
+            (actual.rotation * DVec3::Z - pose.rotation * DVec3::Z).length()
+        } else {
+            actual.angular_distance(*pose)
+        };
+        ((actual.translation - pose.translation).length() <= self.distance_tolerance
+            && orientation_error <= ANGULAR_TOLERANCE)
+            .then_some(joints)
+    }
+
+    /// Correct roundoff where a singular search sampled an inclusive periodic limit.
+    fn snap_singular_limits(
+        &self,
+        joints: &mut Joints,
+        constraints: &Constraints,
+        fixed_j6: Option<f64>,
+    ) {
+        for (i, joint) in joints.iter_mut().enumerate() {
+            if self.preserve_turn(i, fixed_j6) {
+                continue;
+            }
+            let tolerance = constraints.tolerances[i];
+            let delta = wrapped_angle(*joint - constraints.centers[i]);
+            let excess = delta.abs() - tolerance;
+            if excess > 0.0 && excess <= POLE_PHASE_ROUNDOFF_THR {
+                *joint -= delta.signum() * (excess + POLE_PHASE_ROUNDOFF_THR.min(tolerance));
+            }
+        }
+    }
+
+    /// Visits each recovered arm with the range of analytical arm slots it represents.
+    fn visit_singular_arms(
         &self,
         pose: &Pose,
         recovery: &ArmRecovery,
         reference: &Joints,
         fixed_j6: Option<f64>,
-    ) -> Vec<Joints> {
-        let mut arms = Vec::new();
+        mut visit: impl FnMut(Range<usize>, ArmBranch),
+    ) {
         if self.j1j2free && recovery.free_j1 && recovery.free_j2.iter().any(|free| *free) {
-            arms.extend(j1j2free::search(
-                self,
-                pose,
-                recovery.folded_q3,
-                reference,
-                fixed_j6,
-            ));
+            for arm in j1j2free::search(self, pose, recovery.folded_q3, reference, fixed_j6) {
+                visit(0..4, arm);
+            }
         } else {
             for shoulder in 0..2 {
                 if self.j2free && recovery.free_j2[shoulder] {
@@ -737,53 +851,75 @@ impl OPWKinematics {
                         q2: 0.0,
                         q3: recovery.folded_q3,
                     };
-                    arms.extend(j2free::search(self, pose, arm, reference, fixed_j6));
+                    for arm in j2free::search(self, pose, arm, reference, fixed_j6) {
+                        visit(2 * shoulder..2 * shoulder + 2, arm);
+                    }
                 } else if self.j1free && recovery.free_j1 {
-                    for arm in recovery.branches[2 * shoulder..2 * shoulder + 2].iter() {
+                    for index in 2 * shoulder..2 * shoulder + 2 {
+                        let arm = recovery.branches[index];
                         if arm.q2.is_finite() && arm.q3.is_finite() {
-                            arms.extend(j1free::search(self, pose, *arm, reference, fixed_j6));
+                            for arm in j1free::search(self, pose, arm, reference, fixed_j6) {
+                                visit(index..index + 1, arm);
+                            }
                         }
                     }
                 }
             }
         }
-        let mut result = Vec::new();
-        for arm in arms {
-            for joints in self.arm_wrist_candidates(pose, arm, reference, fixed_j6) {
-                self.push_unique(&mut result, joints);
-            }
-        }
-        self.sort_by_closeness(&mut result, reference);
-        // Search ranks near the reference. Only the periodic joints go back
-        // to their principal representation for subsequent IK validation.
-        for joints in &mut result {
-            self.wrap_periodic_joints(joints, fixed_j6);
-        }
-        result
     }
 
-    /// Keeps discrete solutions in the overlap with singular arm families.
+    /// Stream analytical solutions in arm/wrist order, then append unique
+    /// free-arm representatives ranked by distance to the reference. The
+    /// vector APIs retain both kinds of solution where the families overlap.
+    fn visit_inverse_candidates(
+        &self,
+        pose: &Pose,
+        reference: &Joints,
+        fixed_j6: Option<f64>,
+        mut emit: impl FnMut(Joints),
+    ) {
+        let recovery = self.arm_branches(pose);
+        let generator =
+            CandidateGenerator::new(self, pose, reference, CandidateMode::Legacy { fixed_j6 });
+        let mut singular = Vec::new();
+        let mut per_arm = Vec::new();
+        generator.visit(&recovery, |_, searched, candidate| {
+            if searched {
+                // Approximate equality is not transitive. Preserve the two
+                // passes over duplicates, within each sample and across samples.
+                if candidate.first_for_arm {
+                    per_arm.clear();
+                }
+                if let Some(joints) =
+                    self.singular_representative(pose, reference, fixed_j6, candidate)
+                    && self.push_unique(&mut per_arm, joints)
+                {
+                    self.push_unique(&mut singular, joints);
+                }
+            } else if let Some(joints) = candidate.joints {
+                emit(joints);
+            }
+        });
+        self.sort_by_closeness(&mut singular, reference);
+        for mut joints in singular {
+            // Rank near the reference, then restore periodic joints to their
+            // principal representation for the vector API's final pose check.
+            self.wrap_periodic_joints(&mut joints, fixed_j6);
+            emit(joints);
+        }
+    }
+
+    /// Collect the vector API's candidates before final checks for solver tests.
+    #[cfg(test)]
     pub(crate) fn inverse_candidates(
         &self,
         pose: &Pose,
         reference: &Joints,
         fixed_j6: Option<f64>,
-    ) -> impl Iterator<Item = Joints> + use<> {
-        let matrix = RotationMatrix::from_quat(pose.rotation);
-        let near = J4J6Near::from_joints(reference, &self.parameters);
-        let recovery = self.arm_branches(pose);
-        let singular = self.singular_arm_candidates(pose, &recovery, reference, fixed_j6);
-        let robot = *self;
-        let reference = *reference;
-        recovery
-            .branches
-            .into_iter()
-            .flat_map(move |arm| {
-                Self::wrist_branch(&matrix, arm, &near).filter_map(move |wrist| {
-                    robot.wrist_to_joints(arm, wrist, &reference, fixed_j6)
-                })
-            })
-            .chain(singular)
+    ) -> impl Iterator<Item = Joints> {
+        let mut result = Vec::new();
+        self.visit_inverse_candidates(pose, reference, fixed_j6, |joints| result.push(joints));
+        result.into_iter()
     }
 
     fn has_absolute_limit(&self, joint: usize) -> bool {
@@ -810,9 +946,9 @@ impl OPWKinematics {
         // angle precision even when c4 = 0 and the TCP position is unaffected.
         let verify_lifted_axis = fixed_j6.is_some() && (0..J6).any(|i| self.has_absolute_limit(i));
         let mut result = Vec::with_capacity(8);
-        for mut solution in self.inverse_candidates(pose, reference, fixed_j6) {
+        self.visit_inverse_candidates(pose, reference, fixed_j6, |mut solution| {
             if !solution.iter().all(|angle| angle.is_finite()) {
-                continue;
+                return;
             }
             // Preserve small angles and the sign of ±π in the regular solutions.
             for (i, angle) in solution.iter_mut().enumerate() {
@@ -826,7 +962,7 @@ impl OPWKinematics {
                 }
             }
             let Ok(actual) = self.try_forward(&solution) else {
-                continue;
+                return;
             };
             let valid = if fixed_j6.is_some() {
                 (actual.translation - pose.translation).length() <= self.distance_tolerance
@@ -839,7 +975,7 @@ impl OPWKinematics {
             if valid {
                 self.push_unique(&mut result, solution);
             }
-        }
+        });
         result
     }
 
@@ -889,7 +1025,9 @@ impl OPWKinematics {
     }
 
     /// Deduplicate joint positions in their physical coordinate systems.
-    fn push_unique(&self, solutions: &mut Solutions, candidate: Joints) {
+    /// Append a candidate unless a matching solution is already present.
+    /// Returns whether the candidate was added.
+    fn push_unique(&self, solutions: &mut Solutions, candidate: Joints) -> bool {
         let duplicate = solutions.iter().any(|solution| {
             solution
                 .iter()
@@ -908,6 +1046,7 @@ impl OPWKinematics {
         if !duplicate {
             solutions.push(candidate);
         }
+        !duplicate
     }
 
     /// Sorts the solutions vector by closeness to the `previous` joint.

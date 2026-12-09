@@ -30,7 +30,8 @@ The project support robots with spherical wrist (three concurrent axes of the wr
 - rs-opw-kinematics is written entirely in Rust (not a C++ binding) and deployable via Cargo.
 - Inverse solutions are cross-checked with forward kinematics: the full pose for 6 DOF,
   and the tool position for 5 DOF. Continuation normalizes joint angles near the previous values.
-- Joint angles can be checked against constraints, ensuring only compliant solutions are returned.
+- `inverse` and `inverse_continuing` filter their solution lists by the configured joint constraints.
+- [`ik`](#branch-indexed-inverse-kinematics-results) returns all eight six-axis branches in fixed order, with per-branch geometry and joint-limit diagnostics.
 - Collision detection (with [Parry](https://parry.rs/)) allows excluding solutions where the robot would collide with
   itself or environment objects. It is possible to configure minimum clearances between surfaces rather than
   just checking if they touch.
@@ -112,6 +113,127 @@ enables the creation of a complete robot setup, which includes mounting the robo
 integrating collision checking and both joint-based and Cartesian path planning with collision avoidance.
 See example [complete_visible_robot.rs](examples/complete_visible_robot.rs).
 
+## Branch-indexed inverse kinematics results
+
+`robot.ik(&pose, None)` returns an `IKResults` array containing all eight analytical branches
+of a six-axis OPW robot. It is a fixed array, `[IKResult; 8]`. A slot keeps its place when the
+target moves, when a joint limit excludes its solution, or when two branches meet at a singularity.
+To follow one posture across waypoints, pass the last joint configuration as `Some(&previous)` and
+read the same slot again. The reference guides the choice of whole turns and free angles at a
+singularity. With `None`, the solver uses joint-limit centers, or zero for unconstrained joints.
+The public types live in `rs_opw_kinematics::ik_result`.
+
+### Selecting a branch
+
+A `Branch` identifies three choices in the OPW equations. These choices are expressed in model
+coordinates, before joint offsets, axis sign corrections, and whole-turn adjustments.
+
+- **Shoulder** selects the first or second radial root (`Shoulder::First` or `Shoulder::Second`).
+- **Elbow** selects the sign of the arccosine term in the J3 equation (`Elbow::Positive` or
+  `Elbow::Negative`). The same root can put the elbow at different heights as the shoulder changes.
+- **Wrist** selects the principal J5 bend in `[0, π]` or its negative (`Wrist::Principal`
+  or `Wrist::Flipped`). Away from a wrist pole, flipping the wrist shifts J4 and J6 by a half-turn.
+
+Given measured joint angles, `robot.branch(&joints)` identifies the current branch directly.
+Use its `branch.index()` to select the same posture from the IK results for the next target.
+If roots coincide, the method selects `First`, `Positive`, or `Principal` for each ambiguous
+component. It returns `None` for non-finite angles or models without a six-axis OPW classifier.
+
+![Eight IK branches. Columns show shoulder and elbow choices. Rows show principal and flipped wrists.](documentation/opw-branches.svg)
+
+Use **`results[branch.index()]`** to index the array. The figure reads in array order from left
+to right, with slots 0–3 on the top row and 4–7 below. For example, slots 2 and 6 share the
+second shoulder and positive elbow. Their orange arrows point in opposite directions along the
+positive J5 axes. The view looks along the flange axis, so every arrow lies in the plane of the page.
+
+```rust
+use rs_opw_kinematics::ik_result::{Branch, Elbow, GeometryStatus, Shoulder, Wrist};
+use rs_opw_kinematics::kinematic_traits::Kinematics;
+use rs_opw_kinematics::kinematics_impl::OPWKinematics;
+use rs_opw_kinematics::parameters::opw_kinematics::Parameters;
+
+let robot = OPWKinematics::new(Parameters::irb2400_10());
+let previous = [0.2, 0.1, -0.4, 0.3, 0.7, -0.2];
+let target = robot.forward(&previous);
+let results = robot.ik(&target, Some(&previous));
+let branch = Branch::new(Shoulder::Second, Elbow::Positive, Wrist::Flipped);
+let slot = &results[branch.index()]; // slot 6
+if slot.meta.geometry == GeometryStatus::Verified && slot.meta.limits.violated().is_empty() {
+    println!("Joint angles for this branch: {:?}", slot.joints);
+}
+```
+
+### Reading a result
+
+Each `IKResult` occupies 64 bytes. It stores six joint angles in radians (`joints`), the
+minimum signed joint-limit margin (`limit_margin_rad`), and eight bytes of typed diagnostics
+(`meta: IKMetadata`). Read `meta.geometry` first to interpret the joint values.
+
+| `GeometryStatus` | Meaning | `joints` |
+| --- | --- | --- |
+| `Verified` | Forward kinematics reproduces the target within the position and orientation tolerances. | Six finite angles in robot joint coordinates. A joint limit can still be violated. |
+| `NoRealRoot` | This branch has no real root for the target pose. | All six angles are `NaN`. |
+| `FailedPoseCheck` | The equations produced a candidate, but its forward pose failed verification. | The six finite candidate angles are retained for diagnosis. |
+| `NoRepresentativeFound` | The solver identified a singular family and found no representative under the supplied conditions. Other members may exist. | All six angles are `NaN`. |
+| `InvalidInput` | The target pose, joint reference, or coordinate transform cannot be represented. | All six angles are `NaN`. |
+| `Unsupported` | The solver does not implement six-axis OPW branches. This includes five-axis OPW models. | All six angles are `NaN`. |
+
+`ik` reports kinematics and joint limits. On a robot with collision geometry, call
+`robot.collides(&slot.joints)` to check a verified configuration against the scene.
+
+### Singularities, recovery, and shared branches
+
+`meta.singularities` records which geometric conditions occur. `meta.recovery` records how the
+stored angles were chosen. Both are sets because an arm and a wrist singularity can occur at the
+same pose. For example, `Singularity::FreeJ1` identifies a free base angle, and
+`Recovery::FreeJ1Search` records that a search selected J1. The corresponding pair for a free
+shoulder angle is `FreeJ2` and `FreeJ2Search`. See [Supported singularities](#supported-singularities)
+for the arm boundaries and wrist poles.
+
+At model J5 = 0, the target fixes the sum J4 + J6. At J5 = ±π, it fixes the difference J4 - J6.
+`Recovery::WristPhase` means the solver used that relation to select the stored J4/J6 pair.
+The principal and flipped slots can then belong to the same family, even when their stored
+joint angles differ. An ordinary solution's `meta.family` contains only its own branch.
+An empty family means no family was identified. Near a branch boundary, the solver uses
+floating-point roundoff bounds to decide whether the roots can be distinguished.
+
+```rust
+use rs_opw_kinematics::ik_result::{Branch, IKMetadata, Recovery, Singularity};
+
+/// Report the slots that share a wrist family recovered at J5 = 0.
+fn report_wrist_family(meta: &IKMetadata) {
+    if meta.singularities.contains(Singularity::WristZero)
+        && meta.recovery.contains(Recovery::WristPhase)
+    {
+        let slots: Vec<_> = meta.family.iter().map(Branch::index).collect();
+        println!("Wrist at J5 = 0, shared by slots {slots:?}");
+    }
+}
+```
+
+### Joint limits and clearance
+
+Joint-limit diagnostics use the same zero-based `J1`–`J6` constants from `kinematic_traits`
+as the joint array. For example, `J4` selects both `slot.joints[J4]` and its limit status
+in `meta.limits.status(J4)`. The status is `Unchecked`, `WithinLimits` (including the
+boundary), or `Violated`. For an index outside `0..6`, `status` returns
+`JointLimitStatus::InvalidJoint`. Setters ignore such indices.
+Use `meta.limits.checked().iter()` to see which joints were evaluated and
+`meta.limits.violated().iter()` to list the violated joint indices in J1–J6 order. An empty
+violation set means every checked limit passed. The checked set can also be empty.
+
+`limit_margin_rad` is the smallest signed angular distance to an evaluated limit boundary.
+Periodic limits use distance around the circle. Absolute multi-turn limits use distance to the
+physical stops in unwrapped joint coordinates. A positive value gives the least remaining clearance. Zero places a
+joint on its boundary, and a negative value gives the worst violation. For example, a margin
+of `-0.1` with `meta.limiting_joint() == Some(J3)` means J3 is 0.1 radians outside its
+allowed range. With coupled joints, use `robot.to_constraint_joints(&slot.joints)` to read the angle
+in the coordinates used for that check.
+
+An evaluated configuration with no effective limits has margin `f64::INFINITY`. An unevaluated
+margin is `NaN`. In both cases `limiting_joint()` returns `None`. Equal finite margins select the
+lowest-numbered joint.
+
 ## Parameters
 
 This library uses seven kinematic parameters (_a1, a2, b, c1, c2, c3_, and _c4_). This solver assumes that the arm is
@@ -189,20 +311,31 @@ Please see the [example](examples/constraints.rs).
 
 ## Supported singularities
 
+![Seven OPW singularities and the combined free J1/J2 case. Each panel shows the wrist center, TCP direction, and which joints can move while the tool pose stays fixed.](documentation/opw-singularities.svg)
+
+The joint angles below use OPW model coordinates. The purple arrow shows the tool's
+positive Z direction. Each example holds the full TCP pose fixed, including tool roll,
+within the configured joint limits.
+
 1. Free base rotation (J1). With `b = 0` and the wrist center on the base rotation axis,
    the position equations cannot determine J1. The solver searches J1 while keeping J2
-   and J3 fixed for each arm branch, then recovers compatible wrist angles. The built-in
+   and J3 fixed for each arm branch. J4, J5 and J6 adjust as needed to preserve the tool orientation. The built-in
    Stäubli TX2-140 is tested at such a pose; ABB IRB2400 geometry also permits this case.
 
 2. Free shoulder rotation (J2). When `c2² = a2² + c3²`, the arm can fold completely at
    model `J3 = π - atan2(a2, c3)`. The wrist center returns to the shoulder rotation axis,
-   so J2 can vary while J1 and J3 stay fixed. The solver searches this family for
+   so J2 can vary while J1 and J3 stay fixed. For the in-plane tool direction shown,
+   hold J4 at 0° and keep J6 fixed. J5 turns by the opposite angle to J2.
+   The solver searches this family for
    candidates compatible with wrist orientation and joint limits. Both Stäubli TX2-140
    and TX40 presets have the required equal effective arm lengths.
 
 3. J1 and J2 free together. A fully folded arm with `c2² = a2² + c3²`,
    `a1 = 0`, and `b = 0` places the wrist center at the shoulder on the base axis. Both J1 and J2
-   can vary while J3 remains folded. The solver selects J1 slices and searches J2
+   can vary while J3 remains folded. For the upward-pointing tool shown, hold J4 at 0°.
+   J6 counter-rotates J1 to preserve roll (`ΔJ6 = -ΔJ1`), and J5 counter-rotates J2
+   to keep the tool upright (`ΔJ5 = -ΔJ2`). Both motions can occur together.
+   The solver selects J1 slices and searches J2
    within each slice, using wrist-limit boundaries to locate feasible regions.
    Tests use a TX2-140-based geometry with `a1` changed to zero; no unchanged built-in
    preset currently has this combination.
@@ -211,7 +344,8 @@ Please see the [example](examples/constraints.rs).
    `J3 = π - atan2(a2, c3)`, the effective arm links are parallel or antiparallel
    and elbow branches merge at the outer or inner reach boundary. The inverse equations
    retain reachable boundary solutions despite arithmetic roundoff. With unequal
-   effective lengths, J2 remains determined at the folded boundary. Tests cover both
+   effective lengths, the folded arm has one J2/J3 pair on the chosen shoulder branch.
+   Moving the wrist center slightly outward gives two distinct pairs again. Tests cover both
    boundaries with the ABB IRB2400 preset.
 
 5. Shoulder-cylinder boundary. With a nonzero lateral offset `b`, the wrist center
@@ -221,14 +355,16 @@ Please see the [example](examples/constraints.rs).
    and elbow boundaries occur together.
 
 6. Wrist joint J5 = 0°. The J4 and J6 axes align, and the target orientation fixes
-   only their sum, `J4 + J6`. The solver recovers this phase and chooses a coupled pair
+   only their sum, `J4 + J6`. With J1–J3 fixed, turn J4 by +10° and J6 by -10°
+   to preserve the TCP pose. The solver recovers this phase and chooses a coupled pair
    near the reference. Without joint limits, the required phase correction is split
    equally between J4 and J6. With limits, it selects a possible pair according to the
    configured preference for previous angles and constraint centers.
 
-7. Wrist joint at J5 = 180°. The wrist is reversed, so the target fixes the difference,
-   `J4 - J6`. Recovery follows the same approach as the zero pole, but the phase correction
-   moves J4 and J6 in opposite directions. 
+7. Wrist joint at J5 = ±180°. The wrist is reversed, so the target fixes the difference,
+   `J4 - J6`. With J1–J3 fixed, turn J4 and J6 by the same angle to preserve the TCP pose.
+   For example, both can turn by +10°. When the reference pair needs a phase correction
+   to reach the target, the solver can adjust J4 and J6 in opposite directions.
 
 Arm and wrist singularities can occur together. 
 
@@ -769,6 +905,9 @@ It is not intended as a production feature. Using Bevy, the visualization will d
 (mounted on its base and equipped with the tool), various environment objects, and a selection of handles to
 manipulate the robot.
 
+The list in the top-right corner shows the displayed robot's branch, with one row each for shoulder, elbow, and wrist.
+It follows the arm as you move joint sliders, change the TCP, or play back joint positions.
+
 In the visualization window, you can adjust joint positions for forward kinematics or set the tool center point using
 Cartesian coordinates for inverse kinematics. With collision checking enabled,
 inverse kinematics rejects colliding target configurations. It does not check the
@@ -963,8 +1102,14 @@ cargo build --examples --no-default-features
 The reference dataset (`cases.yaml`) contains 2,048 cases: 1,024 each for
 KUKA KR 6 R700 sixx and ABB IRB 2400/10. It was generated using the independent
 C++ implementation [Jmeyer1292/opw_kinematics](https://github.com/Jmeyer1292/opw_kinematics).
-Tests compare forward poses and check all 15,406 stored solution rows against
-both inverse APIs. Ordinary branches must match all six joints. At wrist poles,
+For each case, tests use both the stored target and the pose computed by
+`forward` from the original joints. They compare `ik(&pose, None)` with
+`inverse` and `ik(&pose, Some(&previous))` with `inverse_continuing`,
+checking all 15,406 stored solution rows and the status of every ordered slot.
+For each verified solution they also compare the branch predicted from its joint angles
+with its IK slot, accounting for the shared wrist branch at a pole. A further 1,024
+generated joint configurations exercise the direct classifier across four robot models.
+Ordinary branches must match all six joints. At wrist poles,
 tests require every stored arm/J5 family and validate the returned full pose:
 some reference rows contain invalid J4/J6 splits, so those splits cannot serve
 as expected wrist angles. Additional tests cover workspace boundaries, free arm
