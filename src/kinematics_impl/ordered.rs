@@ -7,61 +7,6 @@
 use super::*;
 use crate::ik_result::{Branch, GeometryStatus, IKResult, Recovery, SingularitySet};
 
-/// One way to realize a wrist branch for a given J1–J3 arm configuration.
-///
-/// Near a wrist pole, the solver can try both the ordinary wrist equations and
-/// a solution for the coupled J4/J6 phase for the same branch. In model
-/// coordinates the phase is `J4 + J6` at `J5 = 0` and `J4 - J6` at `J5 = ±π`.
-pub(super) struct WristChoice {
-    /// J4, J5, and J6 in model-space radians, before joint offsets, axis signs,
-    /// and the selection of whole turns in the robot's joint coordinates.
-    pub(super) angles: WristBranch,
-    /// Principal or flipped wrist label. At a pole both labels still have a slot.
-    pub(super) wrist: Wrist,
-    /// True when the coupled phase supplied J4 and J6. This method also runs
-    /// in the overlap where a small nonzero J5 bend can still be resolved.
-    pub(super) recovered: bool,
-    /// True when the wrist equations yielded only the coupled-phase solution.
-    /// In the overlap, the arm position equations can confirm a pole separately.
-    pub(super) resolved_pole: bool,
-}
-
-impl WristChoice {
-    /// Identifies a confirmed J5 pole as zero or a half-turn in either direction.
-    /// `confirmed_by_pose` records confirmation from the arm position equations
-    /// when the wrist equations alone also admit a regular solution. Returns
-    /// `None` while neither calculation establishes a pole.
-    fn pole(&self, confirmed_by_pose: bool) -> Option<Singularity> {
-        (self.resolved_pole || confirmed_by_pose).then_some(if self.angles.q5 == 0.0 {
-            Singularity::WristZero
-        } else {
-            Singularity::WristPi
-        })
-    }
-}
-
-impl ArmBranch {
-    /// Returns whether all three model-space arm angles (J1–J3) are finite.
-    fn is_finite(&self) -> bool {
-        self.q1.is_finite() && self.q2.is_finite() && self.q3.is_finite()
-    }
-
-    /// Tests whether the arm reconstructed from the pole geometry (`exact`)
-    /// agrees with this analytical root in all three angles, modulo whole turns.
-    /// The tolerance allows for the loss of precision where two roots meet.
-    fn matches(self, exact: ArmBranch) -> bool {
-        // At a double root the arm-angle error grows as sqrt(roundoff).
-        let tolerance = ARM_ROUNDOFF.sqrt();
-        [
-            (self.q1, exact.q1),
-            (self.q2, exact.q2),
-            (self.q3, exact.q3),
-        ]
-        .into_iter()
-        .all(|(actual, target)| wrapped_angle(actual - target).abs() <= tolerance)
-    }
-}
-
 impl ArmRecovery {
     /// Collects the free joints and workspace boundaries for arm index `0..4`.
     /// Both elbow roots for a shoulder share its free-J2 and elbow-boundary
@@ -119,97 +64,57 @@ impl OPWKinematics {
             }
         }
 
-        // 3. Use the same wrist evaluation for analytical arms and arms found by
-        // a free-joint search. A searched arm can represent several arm indices.
-        let matrix = RotationMatrix::from_quat(pose.rotation);
-        let near = J4J6Near::from_joints(reference, &self.parameters);
+        // 3. Validate each arm/wrist pair once, then compare it with the
+        // current representative in each of the slots it can fill.
         let mut wrist_families = [false; 4];
-        // `indices` lists the arm slots represented by `arm`. `searched` records
-        // how the arm was obtained, independently of how its wrist is solved.
-        let mut visit = |indices: Range<usize>, mut arm: ArmBranch, searched: bool| {
-            let mut choices = Self::wrist_choices(&matrix, arm, &near).peekable();
-            let mut confirmed_pole = false;
-            // The overlap yields its coupled-phase candidate first. Test the
-            // pole hypothesis against the position equations independently of
-            // the chosen wrist phase or reference.
-            if let Some(first) = choices.peek()
-                && first.recovered
-                && !first.resolved_pole
-                && let Some(refined) = self.arm_at_wrist_pole(pose, arm, first.angles.q5)
-            {
-                arm = refined;
-                confirmed_pole = true;
-                choices = Self::wrist_choices(&matrix, arm, &near).peekable();
-            }
-            for choice in choices {
-                if confirmed_pole && !choice.recovered {
+        let generator = CandidateGenerator::new(self, pose, reference, CandidateMode::Ordered);
+        generator.visit(&recovery, |indices, searched, raw| {
+            let wrist_offset = 4 * raw.choice.wrist as usize;
+            let pole = raw.choice.pole();
+            let start = indices.start + wrist_offset;
+            let candidate =
+                self.ordered_candidate(pose, reference, raw, searched, results[start].meta.branch);
+            for index in indices.start..indices.end {
+                let slot = &mut results[index + wrist_offset];
+                if slot.meta.geometry == GeometryStatus::NoRealRoot {
                     continue;
                 }
-                let start = indices.start + 4 * choice.wrist as usize;
-                let pole = choice.pole(confirmed_pole);
-                // Check FK and limits once for this arm/wrist pair, then compare
-                // it with the current representative in each affected slot.
-                let candidate = self.ordered_candidate(
-                    pose,
-                    reference,
-                    arm,
-                    &choice,
-                    searched,
-                    results[start].meta.branch,
-                );
-                for index in indices.start..indices.end {
-                    let slot = &mut results[index + 4 * choice.wrist as usize];
-                    if slot.meta.geometry == GeometryStatus::NoRealRoot {
-                        continue;
-                    }
-                    // The family can visit a pole at a different free-arm
-                    // angle from the representative ultimately stored here.
-                    if let Some(pole) = pole {
-                        wrist_families[index] = true;
-                        if !slot.joints[0].is_finite() {
-                            slot.meta.singularities.insert(pole);
-                        }
-                    }
-                    let Some(mut candidate) = candidate else {
-                        continue;
-                    };
-                    candidate.meta.branch = slot.meta.branch;
-                    candidate.meta.singularities = recovery.singularities(index);
-                    if let Some(pole) = pole {
-                        candidate.meta.singularities.insert(pole);
-                    }
-                    if searched && recovery.free_j1 {
-                        candidate.meta.recovery.insert(Recovery::FreeJ1Search);
-                    }
-                    if searched && recovery.free_j2[index / 2] {
-                        candidate.meta.recovery.insert(Recovery::FreeJ2Search);
-                    }
-                    if prefer(&candidate, slot, reference) {
-                        *slot = candidate;
+                // The family can visit a pole at a different free-arm
+                // angle from the representative ultimately stored here.
+                if let Some(pole) = pole {
+                    wrist_families[index] = true;
+                    if !slot.joints[0].is_finite() {
+                        slot.meta.singularities.insert(pole);
                     }
                 }
+                let Some(mut candidate) = candidate else {
+                    continue;
+                };
+                candidate.meta.branch = slot.meta.branch;
+                candidate.meta.singularities = recovery.singularities(index);
+                if let Some(pole) = pole {
+                    candidate.meta.singularities.insert(pole);
+                }
+                if searched && recovery.free_j1 {
+                    candidate.meta.recovery.insert(Recovery::FreeJ1Search);
+                }
+                if searched && recovery.free_j2[index / 2] {
+                    candidate.meta.recovery.insert(Recovery::FreeJ2Search);
+                }
+                if prefer(&candidate, slot, reference) {
+                    *slot = candidate;
+                }
             }
-        };
-
-        // 4. Visit the free-joint families first, then each finite analytical
-        // arm root. Both paths compete for the same fixed branch slots.
-        self.visit_singular_arms(pose, &recovery, reference, None, |indices, arm| {
-            visit(indices, arm, true)
         });
-        for (index, arm) in recovery.branches.into_iter().enumerate() {
-            if arm.is_finite() {
-                visit(index..index + 1, arm, false);
-            }
-        }
 
-        // 5. Link all slots that share a singular family, including wrist poles
+        // 4. Link all slots that share a singular family, including wrist poles
         // encountered at a different arm angle from the stored representative.
         assign_families(&mut results, wrist_families);
         results
     }
 
-    /// Builds a candidate for `branch` from the model-space `arm` and wrist `choice`.
-    /// Converts them to user joint angles, choosing turns near `reference`.
+    /// Check the generated joint angles for `branch` after normalizing periodic
+    /// joints near `reference`. The caller assigns each shared arm its own label.
     /// For an arm found by a free-joint search (`searched`), a periodic angle
     /// just outside its allowed range can be nudged inside before verification.
     ///
@@ -220,17 +125,16 @@ impl OPWKinematics {
         &self,
         pose: &Pose,
         reference: &Joints,
-        arm: ArmBranch,
-        choice: &WristChoice,
+        raw: Candidate,
         searched: bool,
         branch: Branch,
     ) -> Option<IKResult> {
-        let mut joints = match self.wrist_to_joints(arm, choice.angles, reference, None) {
+        let mut joints = match raw.joints {
             Some(joints) => joints,
-            None if !choice.recovered => {
+            None if !raw.choice.recovered => {
                 // A physical turn may be unrepresentable at extreme absolute
                 // limits. Retain the finite root and diagnose its limits.
-                self.user_joints(arm, choice.angles)
+                self.user_joints(raw.arm, raw.choice.angles)
             }
             None => return None,
         };
@@ -254,63 +158,10 @@ impl OPWKinematics {
             candidate.meta.geometry = GeometryStatus::Verified;
         }
         candidate.check_limits(self.constraints.as_ref(), &joints);
-        if choice.recovered {
+        if raw.choice.recovered {
             candidate.meta.recovery.insert(Recovery::WristPhase);
         }
         Some(candidate)
-    }
-
-    /// Tests whether the target `pose` is consistent with this `arm` at the
-    /// proposed model-space J5 pole (`pole_q5` equal to zero or a half-turn).
-    /// The tool axis determines J2 + J3 in the arm plane. A vertical axis
-    /// leaves J1 free, so the calculation can retain the analytical arm's J1.
-    ///
-    /// Returns the reconstructed arm if the wrist center satisfies the shoulder
-    /// offset and upper-arm length to roundoff and the angles match the supplied
-    /// root. This check avoids relying on an ill-conditioned elbow arccosine.
-    fn arm_at_wrist_pole(&self, pose: &Pose, arm: ArmBranch, pole_q5: f64) -> Option<ArmBranch> {
-        let p = &self.parameters;
-        let tool_axis = pose.rotation * DVec3::Z;
-        let wrist = pose.translation - p.c4 * tool_axis;
-        let axis = if pole_q5 == 0.0 {
-            tool_axis
-        } else {
-            -tool_axis
-        };
-
-        // A vertical axis leaves J1 undetermined. Keep the analytical J1
-        // whenever its radial plane already contains the axis to roundoff.
-        let (s1, c1) = arm.q1.sin_cos();
-        let q1 = if (axis.y * c1 - axis.x * s1).abs() <= WRIST_ROUNDOFF_THR {
-            arm.q1
-        } else {
-            let azimuth = axis.y.atan2(axis.x);
-            if (azimuth - arm.q1).cos() >= 0.0 {
-                azimuth
-            } else {
-                azimuth + PI
-            }
-        };
-        let (s1, c1) = q1.sin_cos();
-        let q23 = (axis.x * c1 + axis.y * s1).atan2(axis.z);
-        let (s23, c23) = q23.sin_cos();
-        // Subtract the model-space forearm from the wrist center. What
-        // remains must be c2 * (sin(q2), cos(q2)) in the radial plane.
-        let x = wrist.x * c1 + wrist.y * s1 - p.a1 - (p.c3 * s23 + p.a2 * c23);
-        let z = wrist.z - p.c1 - (p.c3 * c23 - p.a2 * s23);
-        let tolerance = ARM_ROUNDOFF * self.distance_tolerance / RELATIVE_DISTANCE_TOLERANCE;
-        if (wrist.y * c1 - wrist.x * s1 - p.b).abs() > tolerance
-            || (x.hypot(z) - p.c2.abs()).abs() > tolerance
-        {
-            return None;
-        }
-        let q2 = (x * p.c2.signum()).atan2(z * p.c2.signum());
-        let refined = ArmBranch {
-            q1,
-            q2,
-            q3: q23 - q2,
-        };
-        arm.matches(refined).then_some(refined)
     }
 }
 

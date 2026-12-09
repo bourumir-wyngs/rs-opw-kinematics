@@ -66,6 +66,26 @@ pub(super) fn assert_regular_parity(
 }
 
 #[test]
+fn inverse_keeps_both_wrist_choices_together_for_each_arm() {
+    let robot = OPWKinematics::new(Parameters::irb2400_10());
+    let target = robot.forward(&[0.35, 0.4, 0.8, 0.2, 0.6, -0.7]);
+    let legacy = robot.inverse(&target);
+    let slots = robot.ik(&target, None);
+
+    // Plain inverse visits both wrists per arm. Ordered IK groups slots by wrist.
+    assert_eq!(legacy.len(), slots.len());
+    for (joints, index) in legacy.iter().zip([0, 4, 1, 5, 2, 6, 3, 7]) {
+        let slot = &slots[index];
+        assert_eq!(slot.meta.geometry, GeometryStatus::Verified);
+        assert!(slot.meta.singularities.is_empty());
+        assert!(
+            same_joints(joints, &slot.joints, &[]),
+            "expected slot {index}"
+        );
+    }
+}
+
+#[test]
 fn both_inverse_apis_recover_generated_forward_poses() {
     let mut rng = StdRng::seed_from_u64(0x4f5057);
     for (name, parameters) in [
