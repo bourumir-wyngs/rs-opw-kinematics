@@ -2872,6 +2872,16 @@ dependencies = [
 
 [[package]]
 name = "granit-parser"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9bd04d0d9c7079b416b458d2317aea4aa964c81938cb7c20f559758c4f422dc8"
+dependencies = [
+ "arraydeque",
+ "smallvec",
+]
+
+[[package]]
+name = "granit-parser"
 version = "3.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a5881e6505660c4aed7f51996c1de13aa09c1e9a61a09ab30132ed870bb26368"
@@ -4709,6 +4719,7 @@ dependencies = [
  "serde-saphyr",
  "sxd-document",
  "tracing",
+ "xacro",
 ]
 
 [[package]]
@@ -4885,7 +4896,7 @@ dependencies = [
  "annotate-snippets",
  "encoding_rs_io",
  "garde",
- "granit-parser",
+ "granit-parser 3.0.1",
  "num-traits",
  "serde_core",
  "smallvec",
@@ -6499,6 +6510,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
+name = "xacro"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3abee4e47822abf5ae1ee3d6135aedfa4bd46dd0756313e5ff5c195c6dc94be0"
+dependencies = [
+ "granit-parser 2.2.0",
+ "libm",
+ "thiserror 2.0.21",
+ "xml",
+]
+
+[[package]]
 name = "xcursor"
 version = "0.3.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6522,6 +6545,12 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+
+[[package]]
+name = "xml"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f45bb2c13fec6a6cb4c0f76a7e94839e110a14ec803ec2940777a94c347bc52"
 
 [[package]]
 name = "yazi"

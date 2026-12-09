@@ -25,6 +25,8 @@ use std::path::Path;
 use sxd_document::{QName, dom, parser};
 
 /// Reads OPW parameters and constraints from a URDF or supported Xacro file.
+/// This scans only the supplied file. For full expansion of includes and
+/// macro calls, enable the `xacro` feature and use `import_xacro`.
 /// The resulting solver uses zero joint offsets and sorts by the previous joint
 /// position ([`BY_PREV`]). See [`from_urdf`] for endpoint selection.
 ///
@@ -54,6 +56,64 @@ pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, Paramete
     let opw_parameters = from_urdf(xml_content, &None)?;
 
     Ok(opw_parameters.to_robot(BY_PREV, &JOINTS_AT_ZERO))
+}
+
+/// Runs the full Xacro processor on `path` and imports a six-axis chain.
+///
+/// [`from_urdf_file`] scans a single file and can read joints inside an
+/// unexpanded macro definition. This function follows includes, evaluates
+/// expressions and expands macro calls. Pass the main file that instantiates
+/// the robot. Relative includes resolve from the file containing each include.
+///
+/// `base_link` and `tip_link` are exact link names **after** expansion,
+/// including any prefix. The expanded XML goes directly to [`from_urdf_chain`],
+/// which returns the geometry, frames and joint limits for that path.
+///
+/// `packages` maps each `$(find name)` to an absolute UTF-8 package directory.
+/// Use `&[]` if no packages are needed. The last mapping for a name wins.
+/// No ROS installation or environment variables are consulted.
+///
+/// Only open trusted documents. Includes and YAML loads can read files
+/// outside the supplied package directories.
+///
+/// # Errors
+///
+/// Returns a [`ParameterError`] if a mapping is invalid, expansion fails or
+/// the selected path cannot be imported by [`from_urdf_chain`].
+///
+/// # Example
+///
+/// ```
+/// use rs_opw_kinematics::urdf::import_xacro;
+/// use std::path::Path;
+///
+/// let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tests/data/fanuc");
+/// let resources = dir.join("fanuc_resources");
+/// let chain = import_xacro(
+///     dir.join("m6ib.xacro"),
+///     "arm_base_link",
+///     "arm_tool0",
+///     &[("fanuc_resources", &resources)],
+/// )?;
+/// # Ok::<(), rs_opw_kinematics::parameter_error::ParameterError>(())
+/// ```
+#[cfg(feature = "xacro")]
+pub fn import_xacro(
+    path: impl AsRef<Path>,
+    base_link: &str,
+    tip_link: &str,
+    packages: &[(&str, &Path)],
+) -> Result<UrdfChain, ParameterError> {
+    let mut options = xacro::XacroOptions::without_environment();
+    for &(name, directory) in packages {
+        options
+            .insert_package(name, directory)
+            .map_err(|e| ParameterError::XmlProcessingError(format!("Xacro package {name}: {e}")))?;
+    }
+
+    let expanded = xacro::process_file(path, &options)
+        .map_err(|e| ParameterError::XmlProcessingError(format!("Xacro {e}: {}", e.error)))?;
+    from_urdf_chain(expanded.xml(), base_link, tip_link)
 }
 
 /// Extracts OPW parameters and constraints using the chain reader. The first

@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://wiki.ros.org/xacro">
+  <!-- Minimal material macros required by the M-6iB fixture. -->
+  <xacro:macro name="material_fanuc_grey"><material name="grey"/></xacro:macro>
+  <xacro:macro name="material_fanuc_yellow"><material name="yellow"/></xacro:macro>
+  <xacro:macro name="material_fanuc_black"><material name="black"/></xacro:macro>
+</robot>

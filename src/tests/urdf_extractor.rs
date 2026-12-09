@@ -679,3 +679,45 @@ fn chain_explicit_multiturn_ranges_have_absolute_stops_for_both_joint_types() {
         }
     }
 }
+
+#[cfg(feature = "xacro")]
+mod xacro {
+    use crate::constraints::BY_PREV;
+    use crate::kinematic_traits::Kinematics;
+    use crate::urdf::{UrdfJointLimit, import_xacro};
+    use glam::DVec3;
+    use std::path::Path;
+
+    const FANUC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/data/fanuc");
+
+    #[test]
+    fn imports_prefixed_fanuc_chain() {
+        let dir = Path::new(FANUC);
+        let resources = dir.join("fanuc_resources");
+        let packages = [("fanuc_resources", resources.as_path())];
+        let path = dir.join("m6ib.xacro");
+        let chain = import_xacro(&path, "arm_base_link", "arm_tool0", &packages).unwrap();
+
+        assert_eq!(
+            chain.limits[0],
+            UrdfJointLimit::Bounded {
+                lower: -2.967,
+                upper: 2.967,
+            }
+        );
+        let home = chain.to_robot(BY_PREV).unwrap().forward(&[0.0; 6]);
+        assert!((home.translation - DVec3::new(0.865, 0.0, 1.15)).length() < 1e-10);
+        // The flange-to-tool rotation uses ${pi} and ${-pi/2.0} in the macro.
+        assert!((home.rotation * DVec3::Z - DVec3::X).length() < 1e-10);
+
+        let err = import_xacro(&path, "arm_base_link", "tool0", &packages).unwrap_err();
+        assert!(err.to_string().contains("tool0"), "{err}");
+    }
+
+    #[test]
+    fn reports_missing_xacro_package() {
+        let path = Path::new(FANUC).join("m6ib.xacro");
+        let err = import_xacro(path, "arm_base_link", "arm_tool0", &[]).unwrap_err();
+        assert!(err.to_string().contains("fanuc_resources"), "{err}");
+    }
+}
