@@ -92,10 +92,24 @@ pub(super) fn parse_expanded(
     )
 }
 
+/// Identifies how the reader selected the joint path and which conventions
+/// to use for joint count, position limits and base orientation.
 #[derive(Clone, Copy)]
 pub(super) enum ChainSource {
-    Expanded { strict_limits: bool },
-    Named { dof: usize },
+    /// A six-axis path selected by base and tip link names in expanded URDF.
+    Expanded {
+        /// Xacro imports reject duplicate limit elements, one-sided bounds
+        /// and zero-width or overflowing bounded ranges. Plain URDF uses
+        /// its usual defaults. Both allow omitted position limits.
+        strict_limits: bool,
+    },
+    /// A path selected by the legacy joint-name reader, which accepts
+    /// Xacro angle literals and preserves the legacy base-axis convention.
+    Named {
+        /// Number of rotary joints on the path. For five-axis arms, the
+        /// importer adds a virtual J6 along J4 for geometry extraction.
+        dof: usize,
+    },
 }
 
 // All readers hand their selected path to this importer.
