@@ -224,12 +224,9 @@ fn checked_position_limits(
 ) -> Result<UrdfJointLimit, String> {
     let lower = limit.and_then(|e| e.attribute_value("lower"));
     let upper = limit.and_then(|e| e.attribute_value("upper"));
-    if kind == "continuous" && lower.is_none() && upper.is_none() {
-        return Ok(UrdfJointLimit::Continuous);
-    }
-    if lower.is_none() || upper.is_none() {
+    if lower.is_some() != upper.is_some() {
         return Err(format!(
-            "{kind} joint requires both lower and upper position limits"
+            "{kind} joint must supply both position limits or neither"
         ));
     }
     let bounds = position_limits(kind, limit)?;

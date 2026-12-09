@@ -75,8 +75,8 @@ pub fn from_urdf_chain(
     parse_expanded(xml, base_link, tip_link, false)
 }
 
-/// Parse expanded XML once. Xacro imports require explicit revolute stops
-/// before URDF defaults erase the distinction between missing and zero.
+/// Parse expanded XML once. Xacro imports reject one-sided limits before
+/// URDF defaults erase the distinction between a missing endpoint and zero.
 pub(super) fn parse_expanded(
     xml: &str,
     base_link: &str,

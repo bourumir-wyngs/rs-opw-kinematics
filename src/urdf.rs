@@ -79,8 +79,9 @@ pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, Paramete
 /// Only import trusted files. Includes and YAML loads can read files outside
 /// the supplied package directories, even with the environment disabled.
 ///
-/// Each revolute joint must specify two finite, strictly increasing position
-/// limits. Continuous joints may omit both bounds. Verify the dimensions,
+/// Joints that omit both position bounds permit unrestricted rotation.
+/// If supplied, revolute bounds must be finite and strictly increasing.
+/// Supply both endpoints or neither. Verify the dimensions,
 /// joint order, signs, offsets, base and tool frames, and absolute travel
 /// against the calibrated robot and controller before commanding motion.
 /// Solver ranges shorter than one turn repeat. Check commanded angles against
@@ -89,7 +90,7 @@ pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, Paramete
 /// # Errors
 ///
 /// Returns a [`ParameterError`] if a mapping is invalid, expansion fails or
-/// the selected chain has invalid geometry or missing, ambiguous or invalid
+/// the selected chain has invalid geometry or one-sided, ambiguous or invalid
 /// position limits.
 ///
 /// # Example
@@ -816,8 +817,13 @@ mod tests {
             parse("continuous", "").unwrap().limits[0],
             UrdfJointLimit::Continuous
         );
+        for limits in ["", r#"<limit effort="20" velocity="3"/>"#] {
+            assert_eq!(
+                parse("revolute", limits).unwrap().limits[0],
+                UrdfJointLimit::Unspecified
+            );
+        }
         for (kind, limits) in [
-            ("revolute", ""),
             ("revolute", r#"<limit lower="-1"/>"#),
             ("revolute", r#"<limit upper="1"/>"#),
             ("continuous", r#"<limit lower="-1"/>"#),

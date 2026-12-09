@@ -715,16 +715,21 @@ mod xacro {
     }
 
     #[test]
-    fn xacro_rejects_missing_stops_that_plain_urdf_allows() {
+    fn xacro_preserves_unspecified_revolute_limits() {
         // The ABB fixture intentionally omits limit data. It also serves as
         // a complete Xacro document with no substitutions or packages.
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tests/data/abb/irb120_3_58.urdf");
-        let err = import_xacro(&path, "base_link", "tool0", &[]).unwrap_err();
-        assert!(err.to_string().contains("joint_1"), "{err}");
+        let chain = import_xacro(&path, "base_link", "tool0", &[]).unwrap();
         let xml = std::fs::read_to_string(path).unwrap();
-        let chain = crate::urdf::from_urdf_chain(&xml, "base_link", "tool0").unwrap();
-        assert_eq!(chain.limits[0], UrdfJointLimit::Unspecified);
+        let urdf = crate::urdf::from_urdf_chain(&xml, "base_link", "tool0").unwrap();
+        assert_eq!(chain.limits, urdf.limits);
+        assert_eq!(chain.limits, [UrdfJointLimit::Unspecified; 6]);
+
+        let robot = chain.to_robot(BY_PREV).unwrap();
+        let limits = robot.constraints().as_ref().unwrap();
+        assert!(limits.compliant(&[20.0; 6]));
+        assert!(limits.compliant(&[-20.0; 6]));
     }
 
     #[test]

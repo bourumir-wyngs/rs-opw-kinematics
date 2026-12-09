@@ -913,8 +913,9 @@ none are needed. The importer does not search ROS installations or read
 environment variables. **Only import trusted files.** Includes and YAML loads
 can read files outside those directories.
 
-Xacro import checks OPW geometry and requires explicit, finite, increasing
-position bounds for revolute joints. Continuous joints may omit both bounds.
+Xacro import checks OPW geometry. As in ordinary URDF, a revolute joint
+without position bounds has unrestricted rotation in the solver. If supplied,
+both bounds must be finite and the lower bound must be less than the upper.
 Before using a physical robot, compare the dimensions, joint order, directions,
 zero offsets, base and tool frames, and position limits with the calibrated
 robot and its controller. Check absolute commanded angles against the physical
