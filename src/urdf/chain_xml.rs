@@ -174,13 +174,24 @@ impl ChainData {
         }
         self.axes[*count] = self.tip.transform_vector(axis / length);
         self.origins[*count] = self.tip;
-        let limit = child(joint, "limit");
+        let mut limits = joint
+            .children()
+            .into_iter()
+            .filter_map(|node| node.element())
+            .filter(|element| element.name() == QName::new("limit"));
+        let limit = limits.next();
         self.limits[*count] = match (source, limit) {
             (ChainSource::Named { .. }, Some(limit)) => {
                 // The legacy parameter record exposes effective solver bounds.
                 // Use its Xacro-aware conversion once, in the original angle units.
                 let (lower, upper) = get_limits(limit, Some(kind)).map_err(|e| e.to_string())?;
                 UrdfJointLimit::Bounded { lower, upper }
+            }
+            (ChainSource::Expanded { strict_limits: true }, _) => {
+                if limits.next().is_some() {
+                    return Err("multiple limit elements".into());
+                }
+                checked_position_limits(kind, limit)?
             }
             _ => position_limits(kind, limit)?,
         };
@@ -203,6 +214,28 @@ fn vector(value: &str, field: &str) -> Result<DVec3, String> {
         return Err(format!("{field} expects three numbers"));
     }
     Ok(DVec3::from_array(xyz))
+}
+
+// Check the source attributes before a missing revolute endpoint becomes
+// zero or a one-sided continuous limit becomes unrestricted.
+fn checked_position_limits(
+    kind: &str,
+    limit: Option<Element<'_>>,
+) -> Result<UrdfJointLimit, String> {
+    let lower = limit.and_then(|e| e.attribute_value("lower"));
+    let upper = limit.and_then(|e| e.attribute_value("upper"));
+    if lower.is_some() != upper.is_some() {
+        return Err(format!(
+            "{kind} joint must supply both position limits or neither"
+        ));
+    }
+    let bounds = position_limits(kind, limit)?;
+    if let UrdfJointLimit::Bounded { lower, upper } = bounds
+        && (lower == upper || !(upper - lower).is_finite())
+    {
+        return Err(format!("invalid travel range [{lower}, {upper}]"));
+    }
+    Ok(bounds)
 }
 
 fn position_limits(kind: &str, limit: Option<Element<'_>>) -> Result<UrdfJointLimit, String> {

@@ -72,28 +72,53 @@ pub fn from_urdf_chain(
     base_link: &str,
     tip_link: &str,
 ) -> Result<UrdfChain, ParameterError> {
+    parse_expanded(xml, base_link, tip_link, false)
+}
+
+/// Parse expanded XML once. Xacro imports reject one-sided limits before
+/// URDF defaults erase the distinction between a missing endpoint and zero.
+pub(super) fn parse_expanded(
+    xml: &str,
+    base_link: &str,
+    tip_link: &str,
+    strict_limits: bool,
+) -> Result<UrdfChain, ParameterError> {
     let package =
         parser::parse(xml).map_err(|e| ParameterError::XmlProcessingError(e.to_string()))?;
     let root = robot_root(package.as_document())?;
     from_path(
         joint_path(root, base_link, tip_link)?,
-        ChainSource::Expanded,
+        ChainSource::Expanded { strict_limits },
     )
 }
 
+/// Identifies how the reader selected the joint path and which conventions
+/// to use for joint count, position limits and base orientation.
 #[derive(Clone, Copy)]
 pub(super) enum ChainSource {
-    Expanded,
-    Named { dof: usize },
+    /// A six-axis path selected by base and tip link names in expanded URDF.
+    Expanded {
+        /// Xacro imports reject duplicate limit elements, one-sided bounds
+        /// and zero-width or overflowing bounded ranges. Plain URDF uses
+        /// its usual defaults. Both allow omitted position limits.
+        strict_limits: bool,
+    },
+    /// A path selected by the legacy joint-name reader, which accepts
+    /// Xacro angle literals and preserves the legacy base-axis convention.
+    Named {
+        /// Number of rotary joints on the path. For five-axis arms, the
+        /// importer adds a virtual J6 along J4 for geometry extraction.
+        dof: usize,
+    },
 }
 
-// Both public readers hand their selected path to this importer.
+// All readers hand their selected path to this importer.
 pub(super) fn from_path(
     path: Vec<Element<'_>>,
     source: ChainSource,
 ) -> Result<UrdfChain, ParameterError> {
     let dof = match source {
-        ChainSource::Expanded => 6,
+        ChainSource::Expanded { .. } => 6,
         ChainSource::Named { dof } => dof,
     };
     let mut chain = read_path(path, dof, source)?;
@@ -104,7 +129,7 @@ pub(super) fn from_path(
         chain.origins[5] = chain.origins[3];
     }
     let base_axis_reference = match source {
-        ChainSource::Expanded => None,
+        ChainSource::Expanded { .. } => None,
         ChainSource::Named { .. } => super::named::horizontal_base_axis(&chain),
     };
     let (parameters, base, tool) =

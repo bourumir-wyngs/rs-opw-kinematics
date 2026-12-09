@@ -1,6 +1,6 @@
 use crate::kinematic_traits::Pose;
 use crate::parameter_error::ParameterError::{self, ParameterPopulationError};
-use crate::parameters::opw_kinematics::Parameters;
+use crate::parameters::opw_kinematics::{JOINT_OFFSET_RANGE, Parameters};
 use glam::{DMat3, DQuat, DVec3};
 
 // Axes are unit vectors. Dot and cross product errors below this threshold
@@ -140,11 +140,20 @@ pub(super) fn extract_geometry(
     if !(upper_arm_squared > 0.0
         && forearm_squared > 0.0
         && (upper_arm_squared + forearm_squared).is_finite()
-        && parameters.c4.is_finite())
+        && parameters.geometry_length().is_finite())
     {
         return Err(ParameterPopulationError(
             "OPW arm lengths must be finite and both arm segments must have nonzero length".into(),
         ));
+    }
+
+    for (index, offset) in parameters.offsets.iter().enumerate() {
+        if !JOINT_OFFSET_RANGE.contains(offset) {
+            return Err(ParameterPopulationError(format!(
+                "J{} has invalid offset {offset} radians",
+                index + 1
+            )));
+        }
     }
 
     let to_flange = (base.rotation * flange_rotation).conjugate();

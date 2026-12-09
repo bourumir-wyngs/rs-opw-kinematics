@@ -63,13 +63,7 @@ impl OPWKinematics {
                 joint + 1,
             );
         }
-        let geometry_length = parameters.a1.abs()
-            + parameters.a2.abs()
-            + parameters.b.abs()
-            + parameters.c1.abs()
-            + parameters.c2.abs()
-            + parameters.c3.abs()
-            + parameters.c4.abs();
+        let geometry_length = parameters.geometry_length();
 
         let kappa = (parameters.a2 * parameters.a2 + parameters.c3 * parameters.c3).sqrt();
         let arm_length = parameters.c2.abs() + kappa;
