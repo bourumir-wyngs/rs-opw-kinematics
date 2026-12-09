@@ -888,6 +888,39 @@ If an OPW-compatible arm imports incorrectly, please include the URDF and the
 expected parameters or tool pose in the bug report. Check the imported model
 in the [visualization](#visualization) before using it with a physical robot.
 
+## Reading Xacro
+
+Enable the optional `xacro` feature to expand a complete robot description.
+`from_urdf_file` still scans a single file. `import_xacro` follows includes,
+expands macros and passes the XML directly to the URDF chain reader.
+Use the base and tip names after macro expansion.
+
+```rust
+use rs_opw_kinematics::urdf::import_xacro;
+use std::path::Path;
+
+let resources = Path::new("/opt/robots/fanuc_resources");
+let chain = import_xacro(
+    "m6ib.xacro",
+    "arm_base_link",
+    "arm_tool0",
+    &[("fanuc_resources", resources)],
+)?;
+```
+
+Provide absolute package directories for `$(find name)` or pass `&[]` when
+none are needed. The importer does not search ROS installations or read
+environment variables. **Only import trusted files.** Includes and YAML loads
+can read files outside those directories.
+
+Xacro import checks OPW geometry and requires explicit, finite, increasing
+position bounds for revolute joints. Continuous joints may omit both bounds.
+Before using a physical robot, compare the dimensions, joint order, directions,
+zero offsets, base and tool frames, and position limits with the calibrated
+robot and its controller. Check absolute commanded angles against the physical
+stops separately. Short solver ranges repeat every turn. The importer does
+not check velocity, acceleration or effort limits.
+
 # Disabling filesystem
 
 The default features enable filesystem access, collision detection, and stroke

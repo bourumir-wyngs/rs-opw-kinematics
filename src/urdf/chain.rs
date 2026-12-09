@@ -72,28 +72,39 @@ pub fn from_urdf_chain(
     base_link: &str,
     tip_link: &str,
 ) -> Result<UrdfChain, ParameterError> {
+    parse_expanded(xml, base_link, tip_link, false)
+}
+
+/// Parse expanded XML once. Xacro imports require explicit revolute stops
+/// before URDF defaults erase the distinction between missing and zero.
+pub(super) fn parse_expanded(
+    xml: &str,
+    base_link: &str,
+    tip_link: &str,
+    strict_limits: bool,
+) -> Result<UrdfChain, ParameterError> {
     let package =
         parser::parse(xml).map_err(|e| ParameterError::XmlProcessingError(e.to_string()))?;
     let root = robot_root(package.as_document())?;
     from_path(
         joint_path(root, base_link, tip_link)?,
-        ChainSource::Expanded,
+        ChainSource::Expanded { strict_limits },
     )
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum ChainSource {
-    Expanded,
+    Expanded { strict_limits: bool },
     Named { dof: usize },
 }
 
-// Both public readers hand their selected path to this importer.
+// All readers hand their selected path to this importer.
 pub(super) fn from_path(
     path: Vec<Element<'_>>,
     source: ChainSource,
 ) -> Result<UrdfChain, ParameterError> {
     let dof = match source {
-        ChainSource::Expanded => 6,
+        ChainSource::Expanded { .. } => 6,
         ChainSource::Named { dof } => dof,
     };
     let mut chain = read_path(path, dof, source)?;
@@ -104,7 +115,7 @@ pub(super) fn from_path(
         chain.origins[5] = chain.origins[3];
     }
     let base_axis_reference = match source {
-        ChainSource::Expanded => None,
+        ChainSource::Expanded { .. } => None,
         ChainSource::Named { .. } => super::named::horizontal_base_axis(&chain),
     };
     let (parameters, base, tool) =

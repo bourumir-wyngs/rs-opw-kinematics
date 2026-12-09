@@ -66,20 +66,31 @@ pub fn from_urdf_file<P: AsRef<Path>>(path: P) -> Result<OPWKinematics, Paramete
 /// the robot. Relative includes resolve from the file containing each include.
 ///
 /// `base_link` and `tip_link` are exact link names **after** expansion,
-/// including any prefix. The expanded XML goes directly to [`from_urdf_chain`],
-/// which returns the geometry, frames and joint limits for that path.
+/// including any prefix. The expanded XML goes directly to the same parser
+/// as [`from_urdf_chain`]. The result contains the geometry, frames and joint
+/// limits for that path.
 ///
 /// `packages` maps each `$(find name)` to an absolute UTF-8 package directory.
 /// Use `&[]` if no packages are needed. The last mapping for a name wins.
 /// No ROS installation or environment variables are consulted.
 ///
-/// Only open trusted documents. Includes and YAML loads can read files
-/// outside the supplied package directories.
+/// # Trusted input and hardware use
+///
+/// Only import trusted files. Includes and YAML loads can read files outside
+/// the supplied package directories, even with the environment disabled.
+///
+/// Each revolute joint must specify two finite, strictly increasing position
+/// limits. Continuous joints may omit both bounds. Verify the dimensions,
+/// joint order, signs, offsets, base and tool frames, and absolute travel
+/// against the calibrated robot and controller before commanding motion.
+/// Solver ranges shorter than one turn repeat. Check commanded angles against
+/// the physical stops independently of the solver.
 ///
 /// # Errors
 ///
 /// Returns a [`ParameterError`] if a mapping is invalid, expansion fails or
-/// the selected path cannot be imported by [`from_urdf_chain`].
+/// the selected chain has invalid geometry or missing, ambiguous or invalid
+/// position limits.
 ///
 /// # Example
 ///
@@ -113,7 +124,7 @@ pub fn import_xacro(
 
     let expanded = xacro::process_file(path, &options)
         .map_err(|e| ParameterError::XmlProcessingError(format!("Xacro {e}: {}", e.error)))?;
-    from_urdf_chain(expanded.xml(), base_link, tip_link)
+    chain::parse_expanded(expanded.xml(), base_link, tip_link, true)
 }
 
 /// Extracts OPW parameters and constraints using the chain reader. The first
@@ -787,6 +798,50 @@ fn populate_opw_parameters_explicit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "xacro")]
+    #[test]
+    fn xacro_checks_position_limits_before_applying_urdf_defaults() {
+        let xml = include_str!("tests/data/abb/irb120_3_58.urdf")
+            .replace(r#"type="revolute""#, r#"type="continuous""#);
+        let parse = |kind: &str, limits: &str| {
+            let xml = xml.replacen(
+                r#"type="continuous">"#,
+                &format!(r#"type="{kind}">{limits}"#),
+                1,
+            );
+            chain::parse_expanded(&xml, "base_link", "tool0", true)
+        };
+        assert_eq!(
+            parse("continuous", "").unwrap().limits[0],
+            UrdfJointLimit::Continuous
+        );
+        for (kind, limits) in [
+            ("revolute", ""),
+            ("revolute", r#"<limit lower="-1"/>"#),
+            ("revolute", r#"<limit upper="1"/>"#),
+            ("continuous", r#"<limit lower="-1"/>"#),
+            ("revolute", r#"<limit lower="0" upper="0"/>"#),
+            ("revolute", r#"<limit lower="2" upper="1"/>"#),
+            ("revolute", r#"<limit lower="NaN" upper="1"/>"#),
+            ("revolute", r#"<limit lower="-1e308" upper="1e308"/>"#),
+            ("revolute", r#"<limit lower="-1" upper="1"/><limit/>"#),
+        ] {
+            let err = parse(kind, limits).unwrap_err();
+            assert!(err.to_string().contains("joint_1"), "{kind} {limits}: {err}");
+        }
+    }
+
+    #[test]
+    fn rejects_overflow_in_solver_geometry_scale() {
+        // Both the lateral displacement and the flange offset are finite,
+        // but their sum would make the solver's distance tolerance infinite.
+        let xml = include_str!("tests/data/abb/irb120_3_58.urdf")
+            .replace("0 0 0.29", "0 1e308 0.29")
+            .replace("0.072 0 0", "1e308 0 0");
+        let err = from_urdf_chain(&xml, "base_link", "tool0").unwrap_err();
+        assert!(matches!(err, ParameterError::ParameterPopulationError(_)));
+    }
 
     #[test]
     fn named_reader_imports_explicit_continuous_joint_ranges() {

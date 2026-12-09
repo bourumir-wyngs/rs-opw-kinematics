@@ -715,6 +715,19 @@ mod xacro {
     }
 
     #[test]
+    fn xacro_rejects_missing_stops_that_plain_urdf_allows() {
+        // The ABB fixture intentionally omits limit data. It also serves as
+        // a complete Xacro document with no substitutions or packages.
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tests/data/abb/irb120_3_58.urdf");
+        let err = import_xacro(&path, "base_link", "tool0", &[]).unwrap_err();
+        assert!(err.to_string().contains("joint_1"), "{err}");
+        let xml = std::fs::read_to_string(path).unwrap();
+        let chain = crate::urdf::from_urdf_chain(&xml, "base_link", "tool0").unwrap();
+        assert_eq!(chain.limits[0], UrdfJointLimit::Unspecified);
+    }
+
+    #[test]
     fn reports_missing_xacro_package() {
         let path = Path::new(FANUC).join("m6ib.xacro");
         let err = import_xacro(path, "arm_base_link", "arm_tool0", &[]).unwrap_err();

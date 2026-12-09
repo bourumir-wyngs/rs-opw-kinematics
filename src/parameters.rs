@@ -49,6 +49,17 @@ pub mod opw_kinematics {
     }
 
     impl Parameters {
+        /// Sum of absolute OPW dimensions used to scale the solver's tolerances.
+        pub(crate) fn geometry_length(&self) -> f64 {
+            self.a1.abs()
+                + self.a2.abs()
+                + self.b.abs()
+                + self.c1.abs()
+                + self.c2.abs()
+                + self.c3.abs()
+                + self.c4.abs()
+        }
+
         /// Convert to string yaml representation (quick viewing, etc).
         pub fn to_yaml(&self) -> String {
             format!(
