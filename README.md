@@ -192,8 +192,11 @@ for the arm boundaries and wrist poles.
 
 At model J5 = 0, the target fixes the sum J4 + J6. At J5 = ±π, it fixes the difference J4 - J6.
 `Recovery::WristPhase` means the solver used that relation to select the stored J4/J6 pair.
-The principal and flipped slots can then belong to the same family, even when their stored
-joint angles differ. An ordinary solution's `meta.family` contains only its own branch.
+At a pole, both wrist slots can use the same J4/J6 pair near the reference. A tiny nonzero
+bend can also require this approximation when the individual wrist angles are numerically
+unstable. If the solver stores a phase solution, `WristZero` or `WristPi` describes the stored
+wrist and `meta.family` links the two wrist branches. An ordinary solution's `meta.family`
+contains only its own branch.
 An empty family means no family was identified. Near a branch boundary, the solver uses
 floating-point roundoff bounds to decide whether the roots can be distinguished.
 

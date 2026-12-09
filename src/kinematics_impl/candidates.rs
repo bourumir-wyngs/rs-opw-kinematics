@@ -24,10 +24,11 @@ pub(super) struct WristChoice {
 }
 
 impl WristChoice {
-    /// Identifies a confirmed J5 pole as zero or a half-turn in either direction.
-    /// Returns `None` for regular wrists and unconfirmed phase trials.
-    pub(super) fn pole(&self) -> Option<Singularity> {
-        self.resolved_pole.then_some(if self.angles.q5 == 0.0 {
+    /// The model-space pole used by this phase solution. In the overlap a
+    /// regular bend can still win, so only `resolved_pole` confirms the target
+    /// itself is at the pole.
+    pub(super) fn phase_pole(&self) -> Option<Singularity> {
+        self.recovered.then_some(if self.angles.q5 == 0.0 {
             Singularity::WristZero
         } else {
             Singularity::WristPi
