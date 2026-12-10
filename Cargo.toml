@@ -4,8 +4,8 @@ version = "3.2.0"
 autoexamples = true
 edition = "2024"
 authors = ["Bourumir Wyngs <bourumir.wyngs [at] gmail.com>"]
-description = "Inverse and forward kinematics for 6 axis robots with a parallel base and spherical wrist."
-keywords = ["robotics", "kinematics", "path-planning", "collisions", "opw"]
+description = "Inverse and forward kinematics for 6 axis robots with spherical wrist (closed form)"
+keywords = ["robotics", "inverse-kinematics", "path-planning", "collisions", "ik"]
 categories = ["science::robotics", "algorithms"]
 
 license = "BSD-3-Clause"
