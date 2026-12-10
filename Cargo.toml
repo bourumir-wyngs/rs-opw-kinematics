@@ -12,7 +12,7 @@ license = "BSD-3-Clause"
 repository = "https://github.com/bourumir-wyngs/rs-opw-kinematics"
 readme = "README.md"
 
-exclude = ["Cargo.lock"]
+exclude = ["Cargo.lock", "/documentation/presentation.odp"]
 
 [dependencies]
 enumset = "1.1.15"
