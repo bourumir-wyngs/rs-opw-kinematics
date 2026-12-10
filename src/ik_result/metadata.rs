@@ -61,7 +61,9 @@ pub enum Recovery {
     /// The phase is defined modulo a full turn. The solver uses the reference
     /// angles and any J4/J6 limits to choose which pair to store. It can also
     /// use this recovery near a pole, where solving for J4 and J6 separately
-    /// is numerically unstable.
+    /// is numerically unstable. If the solver selects this approximation,
+    /// [`Singularity::WristZero`] or [`Singularity::WristPi`] describes the
+    /// stored wrist, even when the requested pose had a tiny nonzero bend.
     WristPhase,
 }
 

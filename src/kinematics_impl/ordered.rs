@@ -67,10 +67,12 @@ impl OPWKinematics {
         // 3. Validate each arm/wrist pair once, then compare it with the
         // current representative in each of the slots it can fill.
         let mut wrist_families = [false; 4];
+        let mut selected_phase = [None; 8];
         let generator = CandidateGenerator::new(self, pose, reference, CandidateMode::Ordered);
         generator.visit(&recovery, |indices, searched, raw| {
             let wrist_offset = 4 * raw.choice.wrist as usize;
-            let pole = raw.choice.pole();
+            let phase = raw.choice.phase_pole();
+            let confirmed_pole = phase.filter(|_| raw.choice.resolved_pole);
             let start = indices.start + wrist_offset;
             let candidate =
                 self.ordered_candidate(pose, reference, raw, searched, results[start].meta.branch);
@@ -81,7 +83,7 @@ impl OPWKinematics {
                 }
                 // The family can visit a pole at a different free-arm
                 // angle from the representative ultimately stored here.
-                if let Some(pole) = pole {
+                if let Some(pole) = confirmed_pole {
                     wrist_families[index] = true;
                     if !slot.joints[0].is_finite() {
                         slot.meta.singularities.insert(pole);
@@ -90,9 +92,8 @@ impl OPWKinematics {
                 let Some(mut candidate) = candidate else {
                     continue;
                 };
-                candidate.meta.branch = slot.meta.branch;
                 candidate.meta.singularities = recovery.singularities(index);
-                if let Some(pole) = pole {
+                if let Some(pole) = confirmed_pole {
                     candidate.meta.singularities.insert(pole);
                 }
                 if searched && recovery.free_j1 {
@@ -101,14 +102,35 @@ impl OPWKinematics {
                 if searched && recovery.free_j2[index / 2] {
                     candidate.meta.recovery.insert(Recovery::FreeJ2Search);
                 }
-                if prefer(&candidate, slot, reference) {
-                    *slot = candidate;
+                // A phase split fixes J4 ± J6 with J5 exactly at the pole.
+                // Both wrist labels can use either split, including the one
+                // nearest the reference when approaching on the flipped side.
+                let mut consider = |slot_index: usize| {
+                    let slot = &mut results[slot_index];
+                    candidate.meta.branch = slot.meta.branch;
+                    if prefer(&candidate, slot, reference) {
+                        *slot = candidate;
+                        selected_phase[slot_index] = phase;
+                    }
+                };
+                if phase.is_some() {
+                    consider(index);
+                    consider(index + 4);
+                } else {
+                    consider(index + wrist_offset);
                 }
             }
         });
 
-        // 4. Link all slots that share a singular family, including wrist poles
-        // encountered at a different arm angle from the stored representative.
+        // 4. A phase fallback also puts the stored wrist at a pole. Record it
+        // only after ranking so a discarded trial cannot join two resolvable
+        // roots or outrank their regular solutions in prefer().
+        for (index, phase) in selected_phase.into_iter().enumerate() {
+            if let Some(pole) = phase {
+                results[index].meta.singularities.insert(pole);
+                wrist_families[index % 4] = true;
+            }
+        }
         assign_families(&mut results, wrist_families);
         results
     }

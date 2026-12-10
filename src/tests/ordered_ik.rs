@@ -228,6 +228,63 @@ fn wrist_poles_share_a_family_and_record_phase_recovery() {
 }
 
 #[test]
+fn following_a_wrist_slot_through_phase_recovery_keeps_the_nearby_pair() {
+    let robot = OPWKinematics::new(Parameters::irb2400_10());
+    for (pole, singularity) in [
+        (0.0, Singularity::WristZero),
+        (PI, Singularity::WristPi),
+        (-PI, Singularity::WristPi),
+    ] {
+        for delta in [-1e-12, 1e-12] {
+            let mut previous = SEED;
+            previous[J5] = pole + delta;
+            let branch = robot.branch(&previous).unwrap();
+            let expected = if previous[J5].sin() < 0.0 {
+                Wrist::Flipped
+            } else {
+                Wrist::Principal
+            };
+            assert_eq!(branch.wrist(), expected);
+
+            // Follow the measured branch at the same pose and then onto the
+            // pole. Keep its original label even once the wrist roots meet.
+            for bend in [previous[J5], pole] {
+                let mut target_joints = previous;
+                target_joints[J5] = bend;
+                let target = robot.forward(&target_joints);
+                let slots = robot.ik(&target, Some(&previous));
+                let slot = slots[branch.index()];
+                assert_eq!(slot.meta.geometry, GeometryStatus::Verified);
+                // The tiny bend can still pass the regular FK check on some
+                // platforms. Either way, following this slot must stay nearby.
+                let recovered = slot.meta.recovery.contains(Recovery::WristPhase);
+                let tolerance = if recovered { 1e-7 } else { 0.01 };
+                for joint in [J4, J6] {
+                    assert!(
+                        (slot.joints[joint] - previous[joint]).abs() < tolerance,
+                        "wrist jumped from {previous:?} to {slot:?}"
+                    );
+                }
+                assert_eq!(slot.meta.singularities.contains(singularity), recovered);
+                if recovered {
+                    assert_pose(robot.forward(&slot.joints), target);
+                    assert!((slot.joints[J5] - pole).abs() < 1e-14);
+                    for wrist in [Wrist::Principal, Wrist::Flipped] {
+                        let member = Branch::new(branch.shoulder(), branch.elbow(), wrist);
+                        assert!(slot.meta.family.contains(member));
+                        assert!(slots[member.index()].meta.family.contains(branch));
+                    }
+                } else {
+                    assert_ne!(bend, pole);
+                    assert_eq!(robot.branch(&slot.joints), Some(branch));
+                }
+                previous = slot.joints;
+            }
+        }
+    }
+}
+
+#[test]
 fn a_fully_folded_arm_keeps_its_free_joint_families() {
     let robot = OPWKinematics::new(equal_links());
     let mut reference = SEED;
