@@ -78,6 +78,31 @@ mod tests {
     }
 
     #[test]
+    fn test_parameters_yaml_round_trip() -> std::io::Result<()> {
+        use std::io::Write;
+
+        for (fixture, signs) in [
+            ("fanuc_m16ib20_5dof.yaml", "[1,1,-1,-1,-1]"),
+            ("fanuc_m16ib20.yaml", "[1,1,-1,-1,-1,-1]"),
+        ] {
+            let original = Parameters::from_yaml_file(format!("src/tests/data/fanuc/{fixture}"))
+                .expect(READ_ERROR);
+            let yaml = original.to_yaml();
+            let path = std::env::temp_dir().join(format!("opw-{}.yaml", rand::random::<u64>()));
+            std::fs::File::create_new(&path)?.write_all(yaml.as_bytes())?;
+            let reloaded = Parameters::from_yaml_file(&path);
+            std::fs::remove_file(path)?;
+            let reloaded = reloaded.expect(READ_ERROR);
+
+            assert!(yaml.contains(&format!("opw_kinematics_joint_sign_corrections: {signs}")));
+            assert_eq!(reloaded.dof, original.dof);
+            assert_eq!(reloaded.sign_corrections, original.sign_corrections);
+            assert_eq!(reloaded.offsets, original.offsets);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn test_parameters_from_yaml_missing_sign_corrections() {
         let filename = "src/tests/data/fanuc/fanuc_m16ib20_no_sign.yaml";
         let loaded = Parameters::from_yaml_file(filename).expect(READ_ERROR);
