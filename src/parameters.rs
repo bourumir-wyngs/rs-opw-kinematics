@@ -62,6 +62,8 @@ pub mod opw_kinematics {
 
         /// Convert to string yaml representation (quick viewing, etc).
         pub fn to_yaml(&self) -> String {
+            // A locked J6 uses 0 internally, but YAML signs must be -1 or 1.
+            let sign_count = if self.dof == 5 { 5 } else { 6 };
             format!(
                 "opw_kinematics_geometric_parameters:\n  \
               a1: {}\n  \
@@ -82,7 +84,7 @@ pub mod opw_kinematics {
                 self.c3,
                 self.c4,
                 self.offsets.iter().map(deg).collect::<Vec<_>>().join(","),
-                self.sign_corrections
+                self.sign_corrections[..sign_count]
                     .iter()
                     .map(|x| x.to_string())
                     .collect::<Vec<_>>()
